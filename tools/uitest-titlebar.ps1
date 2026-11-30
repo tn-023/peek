@@ -313,7 +313,7 @@ if (-not $Native) {
     $h = $p.MainWindowHandle
     $r = Frame $h
     MouseTo ($r.Left + 500) ($r.Top + 300)
-    for ($i = 0; $i -lt 6; $i++) { [W]::mouse_event(0x0800, 0, 0, [uint32](-120 -band 0xFFFFFFFF), [UIntPtr]::Zero); Start-Sleep -Milliseconds 120 }
+    for ($i = 0; $i -lt 6; $i++) { [W]::mouse_event(0x0800, 0, 0, [uint32]4294967176, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120 }
     Start-Sleep -Seconds 1
     Shot $h 'einstellungen-gerollt' 0
     Stop-Process $p -Force

@@ -371,7 +371,8 @@ LRESULT App::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
                 // beginnt um ihn tiefer
                 if (fullscreen_) inset = fsOverhangPx_;
                 insetPx_ = static_cast<float>(inset);
-                titlePx_ = static_cast<float>(std::max<LONG>(0, defTop - top - inset));
+                captionPx_ = static_cast<float>(std::max<LONG>(0, defTop - top - inset));
+                titlePx_ = std::max(titlePx_, captionPx_);
             } else {
                 p->rgrc[0].top += inset;
             }
@@ -1301,7 +1302,7 @@ void App::OnLoadResults() {
     if (pendingSearchOpen_) {
         pendingSearchOpen_ = false;
         searchFocus_ = true;
-        caret_ = search_.size();
+        sed_.SetCaret(search_.size(), false);
         showHistory_ = true;
     }
     if (pendingChip_ >= 0 || pendingRename_ || pendingDatePicker_) SetTimer(hwnd_, kTimerDocMenu, 1500, nullptr);

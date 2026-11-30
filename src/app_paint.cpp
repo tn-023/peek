@@ -747,6 +747,7 @@ void App::Paint() {
         animLast_ = paintStart;
         if (IsIconic(hwnd_) || !AnimateStep(dt)) animating_ = false;
     }
+    UpdateTitleMetrics();
     Layout();
     dc->SetTransform(D2D1::Matrix3x2F::Identity());
     // ohne eigenen Rahmen waehrend der Betrachter-Animation deckend: Windows zeichnet den durchscheinenden
@@ -754,6 +755,9 @@ void App::Paint() {
     dc->Clear(zoom_.active && !customFrame_ ? MakeTheme(dark_, false).bg : t.bg);
     if (TitleH() > 0) PaintTitleBar(dc);
     dc->SetTransform(Base());   // Inhalt unterhalb der Titelleiste
+    // Inhalt nur unterhalb der Titelleiste (sonst scheint z. B. die gerollte Einstellungsseite durch sie hindurch)
+    const bool clipTitle = TitleH() > 0;
+    if (clipTitle) dc->PushAxisAlignedClip(D2D1::RectF(0, 0, W_, H_), D2D1_ANTIALIAS_MODE_ALIASED);
 
     if (slideOpening_) {
         dc->Clear(D2D1::ColorF(0, 0, 0, 1));   // Diashow startet gleich im Schwarz
@@ -844,6 +848,10 @@ void App::Paint() {
     }
     PaintTip(dc);
     if (perfHud_) PaintPerfHud(dc, paintStart);
+    if (clipTitle) {
+        dc->SetTransform(Base());
+        dc->PopAxisAlignedClip();
+    }
     const double endStart = perfHud_ ? NowMs() : 0;
     r_.EndDraw();
     if (perfHud_) perfNow_[3] = static_cast<float>(NowMs() - endStart);
@@ -869,6 +877,17 @@ void App::Paint() {
 // ---------------------------------------------------------------------------
 // Kopfzeile mit Navigation, Pfadleiste und Suche
 // ---------------------------------------------------------------------------
+
+// Hoehe der Titelleiste genau wie die Fensterknoepfe, die DWM zeichnet (je nach Skalierung hoeher als die
+// Standardhoehe aus WM_NCCALCSIZE)
+void App::UpdateTitleMetrics() {
+    if (!customFrame_) return;
+    float px = captionPx_;
+    RECT b{};
+    if (SUCCEEDED(DwmGetWindowAttribute(hwnd_, DWMWA_CAPTION_BUTTON_BOUNDS, &b, sizeof(b))) && b.bottom > b.top)
+        px = std::max(px, static_cast<float>(b.bottom) - insetPx_);
+    titlePx_ = px;
+}
 
 float App::TitleH() const {
     if (!customFrame_ || fullscreen_ || viewer_.open || compare_.open || viewerStart_) return 0;
@@ -1037,13 +1056,28 @@ void App::PaintTopBar(ID2D1DeviceContext* dc) {
     wchar_t g[2] = {0xE721, 0};
     DrawText(dc, g, D2D1::RectF(sb.left + 8, sb.top, sb.left + 30, sb.bottom), r_.Icon(13), t.text2);
     D2D1_RECT_F tr = D2D1::RectF(sb.left + 34, sb.top, sb.right - 34, sb.bottom);
+    searchTextRc_ = tr;
+    // langer Text: so weit verschieben, dass die Schreibmarke sichtbar bleibt
+    const float caretPx = r_.MeasureText(search_.substr(0, std::min(sed_.caret, search_.size())), f);
+    const float textW = r_.MeasureText(search_, f), boxW = std::max(10.0f, tr.right - tr.left - 2);
+    if (caretPx - searchScroll_ > boxW) searchScroll_ = caretPx - boxW;
+    if (caretPx - searchScroll_ < 0) searchScroll_ = caretPx;
+    searchScroll_ = std::clamp(searchScroll_, 0.0f, std::max(0.0f, textW - boxW));
     if (!search_.empty()) {
-        if (searchSelAll_ && searchFocus_) {
-            float sw = r_.MeasureText(search_, f);
-            dc->FillRectangle(D2D1::RectF(tr.left - 1, tr.top + 8, std::min(tr.right, tr.left + sw + 1), tr.bottom - 8),
-                              r_.Brush(WithAlpha(accent_, 0.4f)));
+        dc->PushAxisAlignedClip(D2D1::RectF(tr.left - 2, tr.top, tr.right, tr.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
+        const float tx = tr.left - searchScroll_;
+        if (searchFocus_ && sed_.HasSel()) {   // Markierung wie in Windows-Eingabefeldern
+            const float x0 = tx + r_.MeasureText(search_.substr(0, sed_.Lo()), f);
+            const float x1 = tx + r_.MeasureText(search_.substr(0, sed_.Hi()), f);
+            dc->FillRectangle(D2D1::RectF(x0, tr.top + 8, x1, tr.bottom - 8), r_.Brush(accent_));
+            DrawText(dc, search_, D2D1::RectF(tx, tr.top, tx + textW + 40, tr.bottom), f, t.text);
+            dc->PushAxisAlignedClip(D2D1::RectF(x0, tr.top, x1, tr.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
+            DrawText(dc, search_, D2D1::RectF(tx, tr.top, tx + textW + 40, tr.bottom), f, g_onAccent);
+            dc->PopAxisAlignedClip();
+        } else {
+            DrawText(dc, search_, D2D1::RectF(tx, tr.top, tx + textW + 40, tr.bottom), f, t.text);
         }
-        DrawText(dc, search_, tr, f, t.text);
+        dc->PopAxisAlignedClip();
         D2D1_RECT_F cr = D2D1::RectF(sb.right - 32, sb.top + 4, sb.right - 4, sb.bottom - 4);
         int cIdx = static_cast<int>(hits_.size());
         hits_.push_back({cr, HitType::SearchClear, 0});
@@ -1051,8 +1085,8 @@ void App::PaintTopBar(ID2D1DeviceContext* dc) {
         wchar_t x2[2] = {0xE711, 0};
         DrawText(dc, x2, cr, r_.Icon(10), t.text2);
     }
-    if (searchFocus_ && !searchSelAll_) {
-        float caretX = tr.left + r_.MeasureText(search_.substr(0, caret_), f);
+    if (searchFocus_ && !sed_.HasSel()) {
+        float caretX = tr.left - searchScroll_ + caretPx;
         dc->DrawLine(D2D1::Point2F(caretX, tr.top + 9), D2D1::Point2F(caretX, tr.bottom - 9), r_.Brush(t.text), 1.0f);
     }
 }

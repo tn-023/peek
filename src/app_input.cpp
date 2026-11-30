@@ -144,10 +144,10 @@ void App::SetTileFromSlider(float x) {
 }
 
 void App::EditSearch(const std::wstring& text, size_t caret) {
-    searchSelAll_ = false;
     showHistory_ = false;
     search_ = text;
-    caret_ = std::min(caret, search_.size());
+    sed_.text = text;
+    sed_.SetCaret(caret, false);
     query_ = ParseQuery(search_);
     ScheduleRefilter(80);
     InvalidateRect(hwnd_, nullptr, FALSE);
@@ -231,6 +231,11 @@ void App::UpdateMarquee() {
 // ---------------------------------------------------------------------------
 
 void App::OnMouseMove(float x, float y, WPARAM keys) {
+    if (searchDrag_) {   // im Suchfeld ziehen: markieren
+        sed_.SetCaret(SearchPosAt(x), true);
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     if (sheet_.open) { SheetMouseMove(x, y); return; }
     if (atlas_.open) { AtlasMouseMove(x, y); return; }
     if (compare_.open) { CompareMouseMove(x, y); return; }
@@ -488,7 +493,6 @@ void App::OnLButtonDown(float x, float y, WPARAM keys) {
             searchFocus_ = false;
             showHistory_ = false;
         }
-        searchSelAll_ = false;
         D2D1_RECT_F rc = h->rc;
         int a = h->a;
         switch (h->type) {
@@ -545,11 +549,15 @@ void App::OnLButtonDown(float x, float y, WPARAM keys) {
         case HitType::CrumbChevron:
             if (!MenuJustClosed(1000 + a)) ShowCrumbMenu(a, rc);
             break;
-        case HitType::Search:
+        case HitType::Search: {   // Schreibmarke an die Klickstelle (Umschalt: Markierung bis dorthin), Ziehen markiert
+            const bool wasFocused = searchFocus_;
             searchFocus_ = true;
-            caret_ = search_.size();
-            showHistory_ = !showHistory_ || !searchFocus_;
+            sed_.SetCaret(SearchPosAt(x), ShiftDown() && wasFocused);
+            searchDrag_ = true;
+            SetCapture(hwnd_);
+            showHistory_ = !wasFocused ? true : !showHistory_;
             break;
+        }
         case HitType::SearchHistItem:
             if (a >= 0 && a < static_cast<int>(settings_.searchHistory.size())) {
                 std::wstring q = settings_.searchHistory[a];
@@ -569,11 +577,10 @@ void App::OnLButtonDown(float x, float y, WPARAM keys) {
             const auto& params = QueryParams();
             if (a < 0 || a >= static_cast<int>(params.size())) break;
             std::wstring ins = params[a].insert;
-            std::wstring s = searchSelAll_ ? std::wstring() : search_;
-            size_t c = searchSelAll_ ? 0 : std::min(caret_, s.size());
-            if (c > 0 && s[c - 1] != L' ') ins = L" " + ins;
-            s.insert(c, ins);
-            EditSearch(s, c + ins.size());
+            const size_t c = sed_.Lo();
+            if (c > 0 && sed_.text[c - 1] != L' ') ins = L" " + ins;
+            sed_.Insert(ins);   // ersetzt eine Markierung
+            SearchCommit();
             searchFocus_ = true;
             break;
         }
@@ -679,7 +686,6 @@ void App::OnLButtonDown(float x, float y, WPARAM keys) {
     if (searchFocus_) AddSearchHistory(search_);
     searchFocus_ = false;
     showHistory_ = false;
-    searchSelAll_ = false;
 
     if (settings_.viewMode == 2 && Inside(gridRc_, x, y) && !visible_.empty()) {
         CloudMouseDown(x, y);
@@ -762,6 +768,11 @@ void App::OnLButtonDown(float x, float y, WPARAM keys) {
 
 void App::OnLButtonUp(float x, float y) {
     settingsScrollDrag_ = false;
+    if (searchDrag_) {
+        searchDrag_ = false;
+        if (GetCapture() == hwnd_) ReleaseCapture();
+        return;
+    }
     if (viewerPress_ != HitType::None) {
         HitType p = viewerPress_;
         viewerPress_ = HitType::None;
@@ -894,11 +905,10 @@ void App::OnDoubleClick(float x, float y) {
     if (settingsOpen_) return;
     if (const Hit* h = HitAt(x, y)) {
         if (h->type == HitType::Search) {
-            // Doppelklick markiert den gesamten Suchtext
+            // Doppelklick markiert das Wort unter der Maus (wie in Windows-Eingabefeldern)
             searchFocus_ = true;
-            searchSelAll_ = !search_.empty();
+            sed_.SelectWord(SearchPosAt(x));
             showHistory_ = false;
-            caret_ = search_.size();
             InvalidateRect(hwnd_, nullptr, FALSE);
             return;
         }
@@ -931,6 +941,16 @@ void App::OnRButtonUp(float x, float y) {
     if (dup_.open && !compare_.open) return;
     POINT screen;
     GetCursorPos(&screen);
+    if (!viewer_.open && !compare_.open && Inside(searchRc_, x, y)) {   // Suchfeld: Bearbeiten-Menue
+        if (!searchFocus_) {
+            searchFocus_ = true;
+            sed_.SetCaret(SearchPosAt(x), false);
+        }
+        showHistory_ = false;
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        ShowSearchEditMenu(screen);
+        return;
+    }
     if (compare_.open) {
         ShowCompareMenu(x, y, screen);
         return;
@@ -1149,50 +1169,7 @@ bool App::OnKeyDown(WPARAM vk) {
         return true;
     }
 
-    if (searchFocus_) {
-        if (searchSelAll_ && (vk == VK_DELETE || vk == VK_BACK)) {
-            EditSearch(L"", 0);
-            InvalidateRect(hwnd_, nullptr, FALSE);
-            return true;
-        }
-        if (vk == VK_LEFT || vk == VK_RIGHT || vk == VK_HOME || vk == VK_END) searchSelAll_ = false;
-        switch (vk) {
-        case VK_RETURN:
-        case VK_DOWN:
-            AddSearchHistory(search_);
-            showHistory_ = false;
-            searchFocus_ = false;
-            if (focus_ < 0 && !visible_.empty()) SetFocusPos(0, false, false);
-            break;
-        case VK_ESCAPE:
-            if (!search_.empty()) EditSearch(L"", 0);
-            else searchFocus_ = false;
-            break;
-        case VK_LEFT: if (caret_ > 0) --caret_; break;
-        case VK_RIGHT: if (caret_ < search_.size()) ++caret_; break;
-        case VK_HOME: caret_ = 0; break;
-        case VK_END: caret_ = search_.size(); break;
-        case VK_DELETE:
-            if (caret_ < search_.size()) {
-                std::wstring s = search_;
-                s.erase(caret_, 1);
-                EditSearch(s, caret_);
-            }
-            break;
-        case 'V':
-            if (ctrl) {
-                std::wstring t = PasteTextFromClipboard(hwnd_);
-                for (auto& c : t) if (c == L'\r' || c == L'\n' || c == L'\t') c = L' ';
-                if (searchSelAll_) { EditSearch(t, t.size()); break; }
-                std::wstring s = search_;
-                s.insert(caret_, t);
-                EditSearch(s, caret_ + t.size());
-                break;
-            }
-            return false;
-        case 'A': if (ctrl) { searchSelAll_ = !search_.empty(); showHistory_ = false; break; } return false;
-        default: return false;
-        }
+    if (searchFocus_ && SearchEditKey(vk, ctrl, shift)) {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return true;
     }
@@ -1286,7 +1263,7 @@ bool App::OnKeyDown(WPARAM vk) {
     }
     if (ctrl) {
         switch (vk) {
-        case 'F': searchFocus_ = true; caret_ = search_.size(); break;
+        case 'F': searchFocus_ = true; sed_.SelectAll(); break;   // wie Strg+F in Windows: alles markiert
         case 'I': settings_.infoPanel = !settings_.infoPanel; StartAnimation(); break;
         case '1': SetViewMode(0); break;
         case '2': SetViewMode(1); break;
@@ -1336,26 +1313,125 @@ void App::OnChar(wchar_t c) {
     if (sheet_.open) { SheetChar(c); return; }
     if (atlas_.open || compare_.open || dup_.open) return;
     if (viewer_.open || settingsOpen_) return;
-    if (c == 8) {
-        if (searchFocus_ && searchSelAll_) { EditSearch(L"", 0); return; }
-        if (searchFocus_ && caret_ > 0) {
-            std::wstring s = search_;
-            s.erase(caret_ - 1, 1);
-            EditSearch(s, caret_ - 1);
-        }
-        return;
-    }
+    if (c == 8) return;   // Ruecktaste: in SearchEditKey (WM_KEYDOWN)
     if (c < 32 || c == 127) return;
     if (CtrlDown() && !AltDown()) return;
     if (c == L' ' && !searchFocus_) return;
-    if (!searchFocus_) {
+    if (!searchFocus_) {   // Tippen in der Ansicht: in das Suchfeld, am Ende anfuegen
         searchFocus_ = true;
-        caret_ = search_.size();
+        sed_.SetCaret(search_.size(), false);
     }
-    if (searchSelAll_) { EditSearch(std::wstring(1, c), 1); return; }
-    std::wstring s = search_;
-    s.insert(caret_, 1, c);
-    EditSearch(s, caret_ + 1);
+    sed_.Insert(std::wstring(1, c));
+    SearchCommit();
+}
+
+// ---------------------------------------------------------------------------
+// Suchfeld: Bearbeiten wie in einem Windows-Eingabefeld
+// ---------------------------------------------------------------------------
+
+void App::SearchCommit() {
+    if (sed_.text != search_) {
+        search_ = sed_.text;
+        showHistory_ = false;
+        query_ = ParseQuery(search_);
+        ScheduleRefilter(80);
+    }
+    InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// Zeichenposition zur Mausposition x (Mitte eines Zeichens trennt)
+size_t App::SearchPosAt(float x) {
+    IDWriteTextFormat* f = r_.Text(13);
+    const float rel = x - (searchTextRc_.left - searchScroll_);
+    if (rel <= 0 || search_.empty()) return 0;
+    size_t best = 0;
+    float prev = 0;
+    for (size_t i = 1; i <= search_.size(); ++i) {
+        float w = r_.MeasureText(search_.substr(0, i), f);
+        if (rel < (prev + w) / 2) return i - 1;
+        prev = w;
+        best = i;
+    }
+    return best;
+}
+
+bool App::SearchEditKey(WPARAM vk, bool ctrl, bool shift) {
+    using M = TextEdit::Move;
+    switch (vk) {
+    case VK_RETURN:
+    case VK_DOWN:
+        AddSearchHistory(search_);
+        showHistory_ = false;
+        searchFocus_ = false;
+        if (focus_ < 0 && !visible_.empty()) SetFocusPos(0, false, false);
+        return true;
+    case VK_ESCAPE:
+        if (sed_.HasSel()) sed_.SetCaret(sed_.caret, false);   // erst die Markierung aufheben
+        else if (!search_.empty()) EditSearch(L"", 0);
+        else searchFocus_ = false;
+        return true;
+    case VK_LEFT: sed_.MoveCaret(ctrl ? M::WordLeft : M::Left, shift); return true;
+    case VK_RIGHT: sed_.MoveCaret(ctrl ? M::WordRight : M::Right, shift); return true;
+    case VK_HOME: sed_.MoveCaret(M::Home, shift); return true;
+    case VK_END: sed_.MoveCaret(M::End, shift); return true;
+    case VK_BACK: sed_.Backspace(ctrl); SearchCommit(); return true;
+    case VK_DELETE:
+        if (shift && !ctrl) {   // Umschalt+Entf: ausschneiden
+            if (sed_.HasSel()) { CopyTextToClipboard(hwnd_, sed_.Selected()); sed_.Insert(L""); }
+        } else {
+            sed_.Delete(ctrl);
+        }
+        SearchCommit();
+        return true;
+    case VK_INSERT:
+        if (ctrl && sed_.HasSel()) CopyTextToClipboard(hwnd_, sed_.Selected());   // Strg+Einfg: kopieren
+        else if (shift) { sed_.Insert(PasteTextFromClipboard(hwnd_)); SearchCommit(); }   // Umschalt+Einfg: einfuegen
+        return true;
+    case 'A': if (!ctrl) return false; sed_.SelectAll(); showHistory_ = false; return true;
+    case 'C': if (!ctrl) return false; if (sed_.HasSel()) CopyTextToClipboard(hwnd_, sed_.Selected()); return true;
+    case 'X':
+        if (!ctrl) return false;
+        if (sed_.HasSel()) { CopyTextToClipboard(hwnd_, sed_.Selected()); sed_.Insert(L""); SearchCommit(); }
+        return true;
+    case 'V': if (!ctrl) return false; sed_.Insert(PasteTextFromClipboard(hwnd_)); SearchCommit(); return true;
+    case 'Z': if (!ctrl) return false; if (sed_.Undo()) SearchCommit(); return true;
+    default: return false;
+    }
+}
+
+// Rechtsklick ins Suchfeld: Kontextmenue wie bei Windows-Eingabefeldern
+void App::ShowSearchEditMenu(POINT screen) {
+    const bool sel = sed_.HasSel();
+    const bool clip = IsClipboardFormatAvailable(CF_UNICODETEXT) != FALSE;
+    std::vector<MenuItem> items;
+    auto item = [&](UINT id, const std::wstring& text, const std::wstring& key, bool enabled) {
+        MenuItem m;
+        m.id = id;
+        m.text = text;
+        m.right = key;
+        m.disabled = !enabled;
+        items.push_back(m);
+    };
+    item(1, T(L"R\u00fcckg\u00e4ngig"), T(L"Strg+Z"), true);
+    items.push_back(MenuItem::Sep());
+    item(2, T(L"Ausschneiden"), T(L"Strg+X"), sel);
+    item(3, T(L"Kopieren"), T(L"Strg+C"), sel);
+    item(4, T(L"Einf\u00fcgen"), T(L"Strg+V"), clip);
+    item(5, T(L"L\u00f6schen"), T(L"Entf"), sel);
+    items.push_back(MenuItem::Sep());
+    item(6, T(L"Alles ausw\u00e4hlen"), T(L"Strg+A"), !search_.empty());
+    UINT cmd = ShowPopupMenu(hwnd_, items, screen, accent_);
+    switch (cmd) {
+    case 1: sed_.Undo(); break;
+    case 2: CopyTextToClipboard(hwnd_, sed_.Selected()); sed_.Insert(L""); break;
+    case 3: CopyTextToClipboard(hwnd_, sed_.Selected()); break;
+    case 4: sed_.Insert(PasteTextFromClipboard(hwnd_)); break;
+    case 5: sed_.Insert(L""); break;
+    case 6: sed_.SelectAll(); break;
+    default: return;
+    }
+    searchFocus_ = true;
+    SearchCommit();
 }
 
 // ---------------------------------------------------------------------------

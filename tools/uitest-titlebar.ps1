@@ -282,6 +282,43 @@ if ($img) {
     Check 'Klick auf Schliessen nach dem Betrachter schliesst' ($p.HasExited)
     if (-not $p.HasExited) { Stop-Process $p -Force }
 }
+# Suchfeld wie ein Eingabefeld: markieren, kopieren, ausschneiden, einfuegen (nur eigener Rahmen, einmal)
+if (-not $Native) {
+    Add-Type -AssemblyName System.Windows.Forms
+    $p = Start-Peek @("`"$Root`"", '--view=grid', '--size=1100x800')
+    $h = $p.MainWindowHandle
+    [System.Windows.Forms.SendKeys]::SendWait('^f'); Start-Sleep -Milliseconds 400
+    [System.Windows.Forms.SendKeys]::SendWait('hund katze maus'); Start-Sleep -Milliseconds 400
+    [System.Windows.Forms.SendKeys]::SendWait('+^{LEFT}'); Start-Sleep -Milliseconds 300
+    Shot $h 'suche-markiert' 0
+    [System.Windows.Forms.SendKeys]::SendWait('^x'); Start-Sleep -Milliseconds 300
+    Check "Strg+Umschalt+Links und Strg+X schneiden das letzte Wort aus ($([System.Windows.Forms.Clipboard]::GetText()))" ([System.Windows.Forms.Clipboard]::GetText() -eq 'maus')
+    [System.Windows.Forms.SendKeys]::SendWait('{HOME}^v'); Start-Sleep -Milliseconds 300
+    [System.Windows.Forms.SendKeys]::SendWait('^a^c'); Start-Sleep -Milliseconds 300
+    Check "Einfuegen am Anfang, Strg+A und Strg+C ($([System.Windows.Forms.Clipboard]::GetText()))" ([System.Windows.Forms.Clipboard]::GetText() -eq 'maushund katze ')
+    [System.Windows.Forms.SendKeys]::SendWait('^z'); Start-Sleep -Milliseconds 300
+    [System.Windows.Forms.SendKeys]::SendWait('^a^c'); Start-Sleep -Milliseconds 300
+    Check "Strg+Z nimmt das Einfuegen zurueck ($([System.Windows.Forms.Clipboard]::GetText()))" ([System.Windows.Forms.Clipboard]::GetText() -eq 'hund katze ')
+    [System.Windows.Forms.SendKeys]::SendWait('{END}+{LEFT}+{LEFT}+{LEFT}'); Start-Sleep -Milliseconds 300
+    Shot $h 'suche-umschalt' 0
+    # Rechtsklick: Bearbeiten-Menue
+    $r = Frame $h
+    $sx = $r.Right - 200; $sy = [Math]::Max($r.Top, 0) + 52
+    Click $sx $sy -Right
+    Shot $h 'suche-menue' 0
+    Key 0x1B
+    Stop-Process $p -Force
+    # Einstellungen gerollt: die Titelleiste bleibt frei
+    $p = Start-Peek @("`"$Root`"", '--settings', '--size=1000x600')
+    $h = $p.MainWindowHandle
+    $r = Frame $h
+    MouseTo ($r.Left + 500) ($r.Top + 300)
+    for ($i = 0; $i -lt 6; $i++) { [W]::mouse_event(0x0800, 0, 0, [uint32](-120 -band 0xFFFFFFFF), [UIntPtr]::Zero); Start-Sleep -Milliseconds 120 }
+    Start-Sleep -Seconds 1
+    Shot $h 'einstellungen-gerollt' 0
+    Stop-Process $p -Force
+}
+
 # Akzentfarbe: Auswahl und eigene Farbe (Bildschirmfotos, nur einmal)
 if (-not $Native) {
     foreach ($m in @(@('--test-accent', 'akzent-auswahl'), @('--test-accent=picker', 'akzent-eigene'))) {

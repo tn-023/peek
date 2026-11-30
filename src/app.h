@@ -1,5 +1,6 @@
 #pragma once
 // Hauptfenster von peek: Zustand, Navigation, Filter, Darstellung und Eingabe.
+#include "core/textedit.h"
 #include "core/lang.h"
 #include "core/patterns.h"
 #include "db.h"
@@ -824,7 +825,15 @@ private:
     D2D1_RECT_F bookmarkBarRc_{};
     bool dropBookmarks_ = false;
     bool showHistory_ = false;
-    bool searchSelAll_ = false;
+    // Suchfeld wie ein normales Eingabefeld: Schreibmarke, Markierung (Maus, Umschalt, Strg), Ausschneiden,
+    // Kopieren, Einfuegen, Rueckgaengig, Kontextmenue; langer Text rollt mit der Schreibmarke
+    float searchScroll_ = 0;
+    bool searchDrag_ = false;
+    D2D1_RECT_F searchTextRc_{};
+    size_t SearchPosAt(float x);
+    void SearchCommit();
+    bool SearchEditKey(WPARAM vk, bool ctrl, bool shift);
+    void ShowSearchEditMenu(POINT screen);
     D2D1_RECT_F searchRc_{};
     uint32_t gen_ = 1;
     bool loading_ = false;
@@ -873,7 +882,7 @@ private:
     // Filter & Suche
     Filters filters_;
     std::wstring search_;
-    size_t caret_ = 0;
+    TextEdit sed_;                       // Suchtext mit Schreibmarke und Markierung (sed_.text == search_)
     bool searchFocus_ = false;
     Query query_;
     TokenDict dict_, templDict_;
@@ -1033,7 +1042,9 @@ private:
     // seine Knoepfe), der Inhalt beginnt entsprechend tiefer (insetPx_).
     // Ohne durchscheinenden Hintergrund (Windows 10) bleibt die Titelleiste von Windows.
     bool customFrame_ = false;
-    float titlePx_ = 0;                 // Hoehe der Titelleiste von Windows (Pixel), aus WM_NCCALCSIZE
+    float titlePx_ = 0;                 // Hoehe der Titelleiste (Pixel): wie die Fensterknoepfe von DWM, mindestens captionPx_
+    float captionPx_ = 0;               // Hoehe der Titelleiste von Windows (Pixel), aus WM_NCCALCSIZE
+    void UpdateTitleMetrics();
     float insetPx_ = 0;                 // nicht sichtbarer Streifen oben in der Client-Flaeche (maximiert)
     int fsOverhangPx_ = 0;              // Vollbild aus dem maximierten Fenster: Fenster beginnt so weit ueber dem Bildschirm
     ComPtr<ID2D1Bitmap1> titleIcon_;

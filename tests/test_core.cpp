@@ -9,6 +9,7 @@
 #include "core/tga.h"
 #include "core/heif.h"
 #include "core/phash.h"
+#include "core/textedit.h"
 #include "core/aimeta.h"
 #include "core/metastrip.h"
 
@@ -687,8 +688,50 @@ static void TestMetaStrip() {
     CHECK(StripSupportedExt(L"jpeg") && !StripSupportedExt(L"heic"));
 }
 
+
+static void TestTextEdit() {
+    TextEdit e;
+    e.Set(L"hund katze");
+    CHECK(e.caret == 10 && !e.HasSel());
+    e.MoveCaret(TextEdit::Move::WordLeft, true);
+    CHECK(e.Selected() == L"katze");
+    e.Insert(L"maus");
+    CHECK(e.text == L"hund maus" && e.caret == 9 && !e.HasSel());
+    CHECK(e.Undo() && e.text == L"hund katze" && e.Selected() == L"katze");
+    e.MoveCaret(TextEdit::Move::Home, false);
+    e.MoveCaret(TextEdit::Move::Right, true);
+    e.MoveCaret(TextEdit::Move::Right, true);
+    CHECK(e.Selected() == L"hu");
+    e.MoveCaret(TextEdit::Move::Right, false);   // Markierung aufheben: ans rechte Ende
+    CHECK(e.caret == 2 && !e.HasSel());
+    e.SelectWord(7);
+    CHECK(e.Selected() == L"katze");
+    e.SelectWord(4);
+    CHECK(e.Selected() == L" ");
+    e.SetCaret(10, false);
+    e.Backspace(true);
+    CHECK(e.text == L"hund ");
+    e.Set(L"a.b  cd");
+    e.SetCaret(0, false);
+    e.MoveCaret(TextEdit::Move::WordRight, false);
+    CHECK(e.caret == 1);
+    e.MoveCaret(TextEdit::Move::WordRight, false);
+    CHECK(e.caret == 2);
+    e.MoveCaret(TextEdit::Move::WordRight, false);
+    CHECK(e.caret == 5);
+    e.Delete(true);
+    CHECK(e.text == L"a.b  ");
+    e.SelectAll();
+    e.Insert(L"x\ny");
+    CHECK(e.text == L"x y" && e.caret == 3);
+    e.maxLen = 4;
+    e.Insert(L"abc");
+    CHECK(e.text == L"x ya");
+}
+
 int main() {
     TestPHash();
+    TestTextEdit();
     TestAiMeta();
     TestMetaStrip();
     TestHeif();

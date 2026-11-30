@@ -4,6 +4,8 @@
 #include "app.h"
 #include "popup.h"
 #include "renderer.h"
+#include "core/textedit.h"
+#include "dragdrop.h"
 
 #include <algorithm>
 #include <cmath>
@@ -247,6 +249,7 @@ public:
 
     void Paint(Renderer& r, float, float) override {
         ID2D1DeviceContext* dc = r.dc();
+        rend_ = &r;
         hits_.clear();
         // Farbfeld: einmal als Bild (Farbton waagerecht, Saettigung nach unten abnehmend, volle Helligkeit)
         if (!spectrum_) {
@@ -311,12 +314,24 @@ public:
                                      r.Brush(D2D1::ColorF(1, 1, 1, foc ? 0.04f : (hover_ == 10 + id ? 0.1f : 0.07f))));
             dc->FillRectangle(D2D1::RectF(rc.left + 2, rc.bottom - (foc ? 2.0f : 1.0f), rc.right - 2, rc.bottom),
                               r.Brush(foc ? app_.accent_ : D2D1::ColorF(1, 1, 1, 0.3f)));
-            const std::wstring shown = foc ? edit_ : text;
+            fieldRc_[id] = rc;
+            const std::wstring shown = foc ? ed_.text : text;
             IDWriteTextFormat* f = r.Text(13);
-            DrawStr(dc, r, shown, D2D1::RectF(rc.left + 10, rc.top, rc.right - 6, rc.bottom - 1), f, PopupText());
-            if (foc) {   // Schreibmarke am Ende
-                const float cx = rc.left + 10 + r.MeasureText(shown, f) + 1;
-                dc->FillRectangle(D2D1::RectF(cx, rc.top + 8, cx + 1, rc.bottom - 9), r.Brush(PopupText()));
+            const D2D1_RECT_F tr = D2D1::RectF(rc.left + 10, rc.top, rc.right - 6, rc.bottom - 1);
+            if (foc && ed_.HasSel()) {   // Markierung wie in Windows-Eingabefeldern
+                const float x0 = tr.left + r.MeasureText(shown.substr(0, ed_.Lo()), f);
+                const float x1 = tr.left + r.MeasureText(shown.substr(0, ed_.Hi()), f);
+                dc->FillRectangle(D2D1::RectF(x0, rc.top + 7, x1, rc.bottom - 8), r.Brush(app_.accent_));
+                DrawStr(dc, r, shown, tr, f, PopupText());
+                dc->PushAxisAlignedClip(D2D1::RectF(x0, rc.top, x1, rc.bottom), D2D1_ANTIALIAS_MODE_ALIASED);
+                DrawStr(dc, r, shown, tr, f, g_onAccent);
+                dc->PopAxisAlignedClip();
+            } else {
+                DrawStr(dc, r, shown, tr, f, PopupText());
+                if (foc) {   // Schreibmarke
+                    const float cx = tr.left + r.MeasureText(shown.substr(0, ed_.caret), f);
+                    dc->FillRectangle(D2D1::RectF(cx, rc.top + 8, cx + 1, rc.bottom - 9), r.Brush(PopupText()));
+                }
             }
             if (!label.empty())
                 DrawStr(dc, r, label, D2D1::RectF(rc.right + 10, rc.top, kW - kPad, rc.bottom), r.Text(13), PopupText());
@@ -360,6 +375,12 @@ public:
             Drag(x, y);
             return;
         }
+        if (msg == WM_MOUSEMOVE && fieldDrag_ && focus_ >= 0) {   // im Feld ziehen: markieren
+            ed_.SetCaret(PosAt(focus_, x), true);
+            dirty = true;
+            return;
+        }
+        if (msg == WM_LBUTTONUP && fieldDrag_) fieldDrag_ = false;
         int type = 0;
         for (auto it = hits_.rbegin(); it != hits_.rend(); ++it)
             if (x >= it->rc.left && x < it->rc.right && y >= it->rc.top && y < it->rc.bottom) { type = it->type; break; }
@@ -380,8 +401,25 @@ public:
             Commit();
             drag_ = type;
             Drag(x, y);
-        } else if (type >= 10 && type <= 13) {
-            Focus(type - 10);
+        } else if (type >= 10 && type <= 13) {   // Schreibmarke an die Klickstelle; Doppelklick markiert das Wort
+            const int f = type - 10;
+            if (focus_ != f) {
+                Commit();
+                Focus(f);
+            }
+            const size_t pos = PosAt(f, x);
+            const DWORD now = GetTickCount();
+            const bool dbl = now - lastClick_ <= GetDoubleClickTime() && std::fabs(x - lastClickX_) < 4 && lastClickField_ == f;
+            lastClick_ = now;
+            lastClickX_ = x;
+            lastClickField_ = f;
+            if (dbl) {
+                ed_.SelectAll();   // Werte bestehen aus einem Wort
+                lastClick_ = 0;
+            } else {
+                ed_.SetCaret(pos, (GetKeyState(VK_SHIFT) & 0x8000) != 0);
+                fieldDrag_ = true;
+            }
         } else if (type == 3) {
             Commit();
             hsv_ = !hsv_;
@@ -393,36 +431,59 @@ public:
     }
 
     void OnKey(WPARAM vk) override {
+        using M = TextEdit::Move;
+        const bool ctrl = (GetKeyState(VK_CONTROL) & 0x8000) != 0, shift = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
         if (vk == VK_RETURN) {
             if (focus_ >= 0) { Commit(); focus_ = -1; }
             else Finish();
         } else if (vk == VK_TAB) {
-            const int next = focus_ < 0 ? 0 : (focus_ + ((GetKeyState(VK_SHIFT) & 0x8000) ? 3 : 1)) % 4;
+            const int next = focus_ < 0 ? 0 : (focus_ + (shift ? 3 : 1)) % 4;
             Commit();
             Focus(next);
-        } else if (vk == VK_BACK && focus_ >= 0) {
-            if (replace_) edit_.clear();
-            else if (!edit_.empty()) edit_.pop_back();
-            replace_ = false;
-            Live();
-        } else if ((vk == VK_UP || vk == VK_DOWN) && focus_ >= 1) {   // Wert um 1 aendern
-            Commit();
-            int v = Component(focus_ - 1) + (vk == VK_UP ? 1 : -1);
-            SetComponent(focus_ - 1, v);
-            edit_ = std::to_wstring(Component(focus_ - 1));
-            replace_ = true;
+        } else if (focus_ >= 0) {
+            bool changed = false;
+            switch (vk) {
+            case VK_LEFT: ed_.MoveCaret(ctrl ? M::WordLeft : M::Left, shift); break;
+            case VK_RIGHT: ed_.MoveCaret(ctrl ? M::WordRight : M::Right, shift); break;
+            case VK_HOME: ed_.MoveCaret(M::Home, shift); break;
+            case VK_END: ed_.MoveCaret(M::End, shift); break;
+            case VK_BACK: ed_.Backspace(ctrl); changed = true; break;
+            case VK_DELETE:
+                if (shift && !ctrl && ed_.HasSel()) CopyTextToClipboard(app_.hwnd_, ed_.Selected());   // Umschalt+Entf: ausschneiden
+                ed_.Delete(ctrl);
+                changed = true;
+                break;
+            case VK_INSERT:
+                if (ctrl && ed_.HasSel()) CopyTextToClipboard(app_.hwnd_, ed_.Selected());
+                else if (shift) { Paste(); changed = true; }
+                break;
+            case 'A': if (ctrl) ed_.SelectAll(); break;
+            case 'C': if (ctrl && ed_.HasSel()) CopyTextToClipboard(app_.hwnd_, ed_.Selected()); break;
+            case 'X':
+                if (ctrl && ed_.HasSel()) { CopyTextToClipboard(app_.hwnd_, ed_.Selected()); ed_.Insert(L""); changed = true; }
+                break;
+            case 'V': if (ctrl) { Paste(); changed = true; } break;
+            case 'Z': if (ctrl) changed = ed_.Undo(); break;
+            case VK_UP:
+            case VK_DOWN:   // Wert um 1 aendern
+                if (focus_ >= 1) {
+                    Live();
+                    SetComponent(focus_ - 1, Component(focus_ - 1) + (vk == VK_UP ? 1 : -1));
+                    ed_.Set(std::to_wstring(Component(focus_ - 1)));
+                    ed_.SelectAll();
+                }
+                break;
+            default: break;
+            }
+            if (changed) Live();
         }
         dirty = true;
     }
 
     void OnChar(wchar_t ch) override {
         if (focus_ < 0 || ch < 32) return;
-        const bool hexField = focus_ == 0;
-        if (hexField ? !(std::iswxdigit(ch) || ch == L'#') : !std::iswdigit(ch)) return;
-        if (replace_) edit_.clear();
-        replace_ = false;
-        if (hexField && ch == L'#') { if (edit_.empty()) edit_ = L"#"; }
-        else if (edit_.size() < (hexField ? 7u : 3u)) edit_ += static_cast<wchar_t>(std::towupper(ch));
+        if (!Allowed(ch)) return;
+        ed_.Insert(std::wstring(1, static_cast<wchar_t>(std::towupper(ch))));
         Live();
         dirty = true;
     }
@@ -480,15 +541,36 @@ private:
         focus_ = -1;
         dirty = true;
     }
-    void Focus(int f) {
+    void Focus(int f) {   // wie Tab in Windows: der ganze Wert ist markiert
         focus_ = f;
-        edit_ = f == 0 ? Hex(color) : std::to_wstring(Component(f - 1));
-        replace_ = true;   // erste Eingabe ersetzt den Wert
+        ed_ = TextEdit{};
+        ed_.maxLen = f == 0 ? 7 : 3;
+        ed_.Set(f == 0 ? Hex(color) : std::to_wstring(Component(f - 1)));
+        ed_.SelectAll();
+    }
+    bool Allowed(wchar_t ch) const { return focus_ == 0 ? (std::iswxdigit(ch) || ch == L'#') : std::iswdigit(ch) != 0; }
+    void Paste() {   // nur passende Zeichen uebernehmen
+        std::wstring t;
+        for (wchar_t c : PasteTextFromClipboard(app_.hwnd_))
+            if (Allowed(c)) t += static_cast<wchar_t>(std::towupper(c));
+        ed_.Insert(t);
+    }
+    size_t PosAt(int f, float x) const {
+        if (!rend_ || f < 0 || f > 3) return ed_.text.size();
+        IDWriteTextFormat* fmt = rend_->Text(13);
+        const float rel = x - (fieldRc_[f].left + 10);
+        float prev = 0;
+        for (size_t i = 1; i <= ed_.text.size(); ++i) {
+            const float w = rend_->MeasureText(ed_.text.substr(0, i), fmt);
+            if (rel < (prev + w) / 2) return i - 1;
+            prev = w;
+        }
+        return ed_.text.size();
     }
     // waehrend der Eingabe: gueltige Werte sofort uebernehmen
     void Live() {
         if (focus_ == 0) {
-            std::wstring h = edit_;
+            std::wstring h = ed_.text;
             if (!h.empty() && h[0] == L'#') h.erase(0, 1);
             if (h.size() == 6) SetRgb(static_cast<uint32_t>(wcstoul(h.c_str(), nullptr, 16)), true);
             else if (h.size() == 3) {   // Kurzform #RGB
@@ -496,8 +578,8 @@ private:
                 uint32_t r = (v >> 8) & 0xF, g = (v >> 4) & 0xF, b = v & 0xF;
                 SetRgb((r * 17) << 16 | (g * 17) << 8 | (b * 17), true);
             }
-        } else if (focus_ >= 1 && !edit_.empty()) {
-            SetComponent(focus_ - 1, _wtoi(edit_.c_str()));
+        } else if (focus_ >= 1 && !ed_.text.empty()) {
+            SetComponent(focus_ - 1, _wtoi(ed_.text.c_str()));
         }
     }
     void Commit() {
@@ -517,8 +599,13 @@ private:
     bool hsv_ = false;
     int hover_ = 0, press_ = 0, drag_ = 0;
     int focus_ = -1;          // 0 Hex, 1..3 Werte
-    std::wstring edit_;
-    bool replace_ = false;
+    TextEdit ed_;             // Inhalt des Feldes mit Schreibmarke und Markierung
+    D2D1_RECT_F fieldRc_[4]{};
+    Renderer* rend_ = nullptr;
+    bool fieldDrag_ = false;
+    DWORD lastClick_ = 0;
+    float lastClickX_ = 0;
+    int lastClickField_ = -1;
 };
 
 void App::ShowAccentPanel(const D2D1_RECT_F& rc) {

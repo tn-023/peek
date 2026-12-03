@@ -372,10 +372,12 @@ if (-not $Native) {
         Shot $p.MainWindowHandle "ordner-anzahl-hell" 0
         Stop-Process $p -Force
     }
-    $p = Start-Peek @("`"$Root`"", '--view=cloud', '--cloud-zoom=4', '--size=1100x760')
-    Start-Sleep -Seconds 5
-    Shot $p.MainWindowHandle 'ordner-anzahl-wolke' 0
-    Stop-Process $p -Force
+    foreach ($z in '0.3', '0.15') {
+        $p = Start-Peek @("`"$Root`"", '--view=cloud', "--cloud-zoom=$z", '--size=1100x760')
+        Start-Sleep -Seconds 6
+        Shot $p.MainWindowHandle "ordner-anzahl-wolke-$z" 0
+        Stop-Process $p -Force
+    }
 
     # Sprungliste: Sammlung anlegen, dann muss sie in der Sprungliste der Taskleiste stehen
     $p = Start-Peek @("`"$Root`"", "`"--test-collection=$sub`"", '--size=1000x680')

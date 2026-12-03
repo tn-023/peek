@@ -83,6 +83,9 @@ bool EnumerateFolder(const std::wstring& dir, bool recursive, bool showHidden,
                      const std::function<void(std::vector<FileEntry>&&)>& sink,
                      size_t batch = 2000);
 
+// Unterordner eines Ordners (nur Namen, nach Windows-Art sortiert). Ohne Unterordner oder ohne Zugriff: leer.
+std::vector<std::wstring> ListSubfolders(const std::wstring& dir, bool showHidden);
+
 std::wstring ExeDir();
 std::wstring DataDir();     // peek-data neben der EXE (portabel) oder %LOCALAPPDATA%\peek
 void OverrideDataDirForTest(const std::wstring& dir);   // nur Pruefmodus

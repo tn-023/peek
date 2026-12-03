@@ -186,6 +186,27 @@ FileEntry MakeEntry(const std::wstring& dir, const WIN32_FIND_DATAW& fd) {
     return e;
 }
 
+std::vector<std::wstring> ListSubfolders(const std::wstring& dir, bool showHidden) {
+    std::vector<std::wstring> out;
+    WIN32_FIND_DATAW fd;
+    std::wstring pattern = LongPath(JoinPath(dir, L"*"));
+    HANDLE h = FindFirstFileExW(pattern.c_str(), FindExInfoBasic, &fd, FindExSearchLimitToDirectories, nullptr,
+                                FIND_FIRST_EX_LARGE_FETCH);
+    if (h == INVALID_HANDLE_VALUE) return out;
+    do {
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY)) continue;
+        if (fd.cFileName[0] == L'.' && (fd.cFileName[1] == 0 || (fd.cFileName[1] == L'.' && fd.cFileName[2] == 0)))
+            continue;
+        if (!showHidden && (fd.dwFileAttributes & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM))) continue;
+        out.push_back(fd.cFileName);
+    } while (FindNextFileW(h, &fd));
+    FindClose(h);
+    std::sort(out.begin(), out.end(), [](const std::wstring& a, const std::wstring& b) {
+        return StrCmpLogicalW(a.c_str(), b.c_str()) < 0;
+    });
+    return out;
+}
+
 bool EnumerateFolder(const std::wstring& root, bool recursive, bool showHidden,
                      const std::function<bool()>& cancel,
                      const std::function<void(std::vector<FileEntry>&&)>& sink, size_t batch) {

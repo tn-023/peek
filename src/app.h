@@ -43,6 +43,7 @@ enum class HitType {
     SettingsBack, SettingsOpenData, SettingsRescan, SettingsDeleteIndex, SettingsTheme, SettingsShortcuts, SettingsViewerSmall, SettingsLanguage, SettingsViewerFullscreen, SettingsSingleClick, SettingsCheckBoxes, SettingsAnimations, SettingsAccent, SelectAll, SlideshowStart, ViewerSlideshow, InfoGeo, SettingsGeoClick, TimelineGroup, TimelineScrub, ViewTimeline,
     SheetCancel, SheetCreate, SheetOrient, SheetColsMinus, SheetColsPlus, SheetRowsMinus, SheetRowsPlus, SheetNames,
     SheetExts, SheetQuality, SheetPrev, SheetNext, SheetHeadline, SheetCheck, SheetCell, SheetStripCheck, SheetStrip,
+    SheetSideToggle, SheetSelection, SheetTreeRow, SheetTreeChevron, SheetFolderStrip, SheetFolderCheck,
     BookmarkSheet,
     SaveSearch, DeleteSearch, InfoStripMeta,
     DupSearch, DupCancel, DupDelete, DupCheck, DupThumb, DupScrollbar, DupSlider, DupZoomIn, DupZoomOut,
@@ -284,6 +285,22 @@ private:
         float scale = 1, headX = 0;
         std::vector<D2D1_RECT_F> cellRc;     // alle Zellen der Seite (auch leere)
         std::vector<D2D1_RECT_F> stripItemRc;
+        // Seitenleiste: "Auswahl" oder ein Ordner aus dem Baum (Baum flach, Kinder direkt nach dem Elternordner)
+        struct TreeNode {
+            std::wstring path, label;
+            int depth = 0;
+            wchar_t glyph = 0;
+            bool expanded = false, empty = false;
+        };
+        std::vector<TreeNode> tree;
+        std::wstring folder;                       // leer: Auswahl, sonst der angezeigte Ordner
+        std::wstring marked;                       // zuletzt sichtbarer Ordner (dezent markiert)
+        std::vector<FileEntry> folderItems;        // Bilder des angezeigten Ordners
+        std::unordered_set<std::wstring> added;    // aus Ordnern hinzugefuegt (Pfade klein geschrieben)
+        float treeScroll = 0;
+        bool revealMarked = false;                 // beim naechsten Zeichnen zum markierten Ordner rollen
+        D2D1_RECT_F treeRc{};
+        int pressFolder = -1;                      // gedruecktes Bild im Ordnerstreifen
         // PDF-Erstellung
         bool busy = false;
         std::atomic<int> progress{0};          // 0..1000
@@ -311,6 +328,14 @@ private:
     std::wstring SheetCaption(const FileEntry& e) const;
     void SheetMove(int from, int before);
     void SheetEditHeadline(const std::wstring& text, size_t caret);
+    float SheetSideWidth() const;
+    void SheetBuildTree(const std::wstring& reveal);
+    void SheetToggleNode(int row);
+    void SheetShowFolder(const std::wstring& dir);
+    int SheetFind(const std::wstring& path) const;
+    void SheetSetFolderItem(int index, bool on);
+    void SheetDropOnPage(int item);
+    static std::wstring DriveName(const std::wstring& root, wchar_t* glyph);
     // Kacheltextur aus einer PNG-Sequenz eines Ordners (atlas.cpp, Zeichnen in app_paint.cpp)
     struct AtlasState {
         bool open = false;

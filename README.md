@@ -171,7 +171,7 @@ Data is stored in `%LOCALAPPDATA%\peek`. With an empty file `peek.portable` next
 - **Remove metadata:** from the info panel, for JPEG, PNG and WebP. Lossless: the image data stays unchanged.
 - **Bookmarks and collections:** mark with a star, index folders while peek is running.
 - **Compare:** two images side by side with synchronized zoom, or overlaid with a divider at the mouse pointer.
-- **Contact sheet:** A4 portrait/landscape, freely chosen grid, reorder images by dragging. PDF with embedded font.
+- **Contact sheet:** A4 portrait/landscape, freely chosen grid, reorder images by dragging, add images from other folders via the folder tree on the left. PDF with embedded font.
 - **Tile texture:** PNG sequence to a single PNG, pixel-exact. 8 and 16 bit, transparency preserved.
 - **Files:** rename, properties, open with, copy, paste, drag onto folders or into the open folder (also between peek windows), recycle bin.
 - **Drives:** local drives and mapped network drives (with a drive letter); online-only cloud files get no thumbnail.

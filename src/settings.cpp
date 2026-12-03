@@ -146,6 +146,7 @@ void Settings::Load() {
     sheetCols = std::clamp(ReadInt(L"Sheet", L"Cols", 4), 1, 8);
     sheetRows = std::clamp(ReadInt(L"Sheet", L"Rows", 5), 1, 8);
     sheetQuality = std::clamp(ReadInt(L"Sheet", L"Quality", 1), 0, 2);
+    sheetSidebar = ReadInt(L"Sheet", L"Sidebar", 1) != 0;
     group = ReadInt(L"View", L"Group", 0) != 0;
     viewerSmall = std::clamp(ReadInt(L"View", L"ViewerSmall", 0), 0, 1);
     viewerFullscreen = ReadInt(L"View", L"ViewerFull", 0) != 0;   // neuer Schluessel: Standard ist jetzt aus
@@ -251,6 +252,7 @@ void Settings::Save() const {
     WriteInt(L"Sheet", L"Cols", sheetCols);
     WriteInt(L"Sheet", L"Rows", sheetRows);
     WriteInt(L"Sheet", L"Quality", sheetQuality);
+    WriteInt(L"Sheet", L"Sidebar", sheetSidebar ? 1 : 0);
     WriteInt(L"View", L"Group", group ? 1 : 0);
     WriteInt(L"View", L"ViewerSmall", viewerSmall);
     WriteInt(L"View", L"ViewerFull", viewerFullscreen ? 1 : 0);

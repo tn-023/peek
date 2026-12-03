@@ -1,5 +1,7 @@
 // Kontaktabzug: Bilder als PDF-Uebersicht. WYSIWYG-Seite im Fenster: Ueberschrift direkt auf der Seite eintippen,
-// Bilder auf der Seite aushaken und umsortieren, Bildstreifen unten mit allen Bildern. Zeichnen: App::PaintSheet.
+// Bilder auf der Seite aushaken und umsortieren, Bildstreifen unten mit allen Bildern. Seitenleiste links: "Auswahl"
+// (die Bilder des Kontaktabzugs) oder ein Ordner aus dem Baum, dessen Bilder sich dazunehmen lassen.
+// Zeichnen: App::PaintSheet.
 #include "app.h"
 #include "core/textutil.h"
 
@@ -100,9 +102,160 @@ void App::OpenContactSheet(const std::vector<std::wstring>& paths) {
     sheet_.dragging = false;
     sheet_.stripScroll = 0;
     sheet_.savedUntil = 0;
+    sheet_.folder.clear();
+    sheet_.folderItems.clear();
+    sheet_.added.clear();
+    sheet_.pressFolder = -1;
+    // zuletzt sichtbarer Ordner: der angezeigte Ordner, sonst (Suche, Sammlung, Merkliste) der des ersten Bildes
+    std::wstring last = (!collectionsView_ && !bookmarksView_ && DirectoryExists(path_)) ? path_ : std::wstring();
+    if (paths.size() == 1 && DirectoryExists(paths.front())) last = paths.front();
+    if (last.empty()) last = ParentPath(sheet_.items.front().e.path);
+    SheetBuildTree(last);
     sheet_.open = true;
     searchFocus_ = false;
     InvalidateRect(hwnd_, nullptr, FALSE);
+}
+
+// ---------------------------------------------------------------------------
+// Seitenleiste: Auswahl und Ordnerbaum
+
+float App::SheetSideWidth() const {
+    return settings_.sheetSidebar && W_ >= 900 ? 236.0f : 0.0f;
+}
+
+void App::SheetBuildTree(const std::wstring& reveal) {
+    auto& s = sheet_;
+    s.tree.clear();
+    s.marked.clear();
+    s.treeScroll = 0;
+    for (auto& d : LocalDrives()) {
+        SheetState::TreeNode n;
+        n.path = d;
+        n.label = DriveName(d, &n.glyph);
+        s.tree.push_back(std::move(n));
+    }
+    if (reveal.empty()) return;
+    // Baum bis zum Ordner aufklappen: in jeder Ebene den Ordner suchen, der den Pfad enthaelt
+    auto contains = [&](const std::wstring& dir) {
+        std::wstring d = dir;
+        if (!d.empty() && d.back() != L'\\') d += L'\\';
+        return _wcsnicmp(reveal.c_str(), d.c_str(), d.size()) == 0 || _wcsicmp(reveal.c_str(), dir.c_str()) == 0 ||
+               _wcsicmp((reveal + L"\\").c_str(), d.c_str()) == 0;
+    };
+    int row = -1, depth = 0;
+    for (size_t i = 0; i < s.tree.size(); ++i)
+        if (contains(s.tree[i].path)) { row = static_cast<int>(i); break; }
+    while (row >= 0) {
+        const std::wstring here = s.tree[row].path;
+        std::wstring a = here, b = reveal;
+        while (!a.empty() && a.back() == L'\\') a.pop_back();
+        while (!b.empty() && b.back() == L'\\') b.pop_back();
+        if (_wcsicmp(a.c_str(), b.c_str()) == 0) { s.marked = here; break; }
+        if (!s.tree[row].expanded) SheetToggleNode(row);
+        int next = -1;
+        depth = s.tree[row].depth + 1;
+        for (size_t i = row + 1; i < s.tree.size() && s.tree[i].depth >= depth; ++i)
+            if (s.tree[i].depth == depth && contains(s.tree[i].path)) { next = static_cast<int>(i); break; }
+        row = next;
+    }
+    s.revealMarked = true;
+}
+
+void App::SheetToggleNode(int row) {
+    auto& s = sheet_;
+    if (row < 0 || row >= static_cast<int>(s.tree.size())) return;
+    SheetState::TreeNode& n = s.tree[row];
+    const int depth = n.depth;
+    if (n.expanded) {
+        // zuklappen: alle tieferen Zeilen direkt danach entfernen
+        size_t end = row + 1;
+        while (end < s.tree.size() && s.tree[end].depth > depth) ++end;
+        s.tree.erase(s.tree.begin() + row + 1, s.tree.begin() + end);
+        s.tree[row].expanded = false;
+        return;
+    }
+    std::vector<std::wstring> subs = ListSubfolders(n.path, settings_.showHidden);
+    n.expanded = !subs.empty();
+    n.empty = subs.empty();
+    std::vector<SheetState::TreeNode> kids;
+    kids.reserve(subs.size());
+    for (auto& name : subs) {
+        SheetState::TreeNode k;
+        k.path = JoinPath(n.path, name);
+        k.label = name;
+        k.depth = depth + 1;
+        k.glyph = 0xE8B7;
+        kids.push_back(std::move(k));
+    }
+    s.tree.insert(s.tree.begin() + row + 1, kids.begin(), kids.end());
+}
+
+void App::SheetShowFolder(const std::wstring& dir) {
+    auto& s = sheet_;
+    s.folder = dir;
+    s.folderItems.clear();
+    s.stripScroll = 0;
+    s.pressFolder = -1;
+    if (dir.empty()) return;
+    EnumerateFolder(dir, false, settings_.showHidden, [] { return false; }, [&](std::vector<FileEntry>&& part) {
+        for (auto& e : part)
+            if (e.kind == Kind::Image && !e.offline) s.folderItems.push_back(std::move(e));
+    });
+    std::sort(s.folderItems.begin(), s.folderItems.end(), [](const FileEntry& a, const FileEntry& b) {
+        return StrCmpLogicalW(a.path.c_str(), b.path.c_str()) < 0;
+    });
+}
+
+int App::SheetFind(const std::wstring& path) const {
+    for (size_t i = 0; i < sheet_.items.size(); ++i)
+        if (_wcsicmp(sheet_.items[i].e.path.c_str(), path.c_str()) == 0) return static_cast<int>(i);
+    return -1;
+}
+
+// Bild aus dem Ordnerstreifen an- oder abhaken. Abhaken nimmt ein dazugenommenes Bild wieder ganz heraus;
+// Bilder der urspruenglichen Auswahl bleiben (wie bisher) als nicht angehakt im Streifen der Auswahl.
+void App::SheetSetFolderItem(int index, bool on) {
+    auto& s = sheet_;
+    if (index < 0 || index >= static_cast<int>(s.folderItems.size())) return;
+    const FileEntry& e = s.folderItems[index];
+    std::wstring key = ToLower(e.path);
+    int at = SheetFind(e.path);
+    if (on) {
+        if (at >= 0) s.items[at].on = true;
+        else {
+            s.items.push_back({e, true});
+            s.added.insert(key);
+            at = static_cast<int>(s.items.size()) - 1;
+        }
+        s.focus = at;
+    } else if (at >= 0) {
+        if (s.added.count(key)) {
+            s.items.erase(s.items.begin() + at);
+            s.added.erase(key);
+            if (s.focus == at) s.focus = -1;
+            else if (s.focus > at) --s.focus;
+        } else {
+            s.items[at].on = false;
+        }
+    }
+}
+
+// Bild an der Einfuegestelle der Seite ablegen (angehakt)
+void App::SheetDropOnPage(int item) {
+    auto& s = sheet_;
+    if (item < 0 || item >= static_cast<int>(s.items.size()) || s.dropCell < 0) return;
+    std::vector<int> on = SheetOnItems();
+    on.erase(std::remove(on.begin(), on.end(), item), on.end());
+    size_t t = static_cast<size_t>(s.page) * SheetPerPage() + s.dropCell;
+    // die gezogene Position selbst nicht mitzaehlen, wenn sie davor auf derselben Seite lag
+    std::vector<int> before = SheetOnItems();
+    auto pos = std::find(before.begin(), before.end(), item);
+    if (pos != before.end() && static_cast<size_t>(pos - before.begin()) < t) --t;
+    int target;
+    if (t < on.size()) target = on[t];
+    else target = on.empty() ? static_cast<int>(s.items.size()) : on.back() + 1;
+    s.items[item].on = true;
+    SheetMove(item, target);
 }
 
 void App::CloseContactSheet() {
@@ -145,6 +298,7 @@ void App::SheetMouseDown(float x, float y) {
     int a = h ? h->a : 0;
     if (type != HitType::SheetHeadline) s.editing = false;
     s.press = -1;
+    s.pressFolder = -1;
     switch (type) {
     case HitType::SheetCancel: CloseContactSheet(); break;
     case HitType::SheetCreate: if (!s.busy) SheetCreatePdf(); break;
@@ -203,6 +357,29 @@ void App::SheetMouseDown(float x, float y) {
             s.focus = a;
         }
         break;
+    case HitType::SheetSideToggle:
+        settings_.sheetSidebar = !settings_.sheetSidebar;
+        settings_.Save();
+        if (settings_.sheetSidebar) s.revealMarked = true;
+        break;
+    case HitType::SheetSelection:
+        if (!s.folder.empty()) SheetShowFolder(L"");
+        break;
+    case HitType::SheetTreeChevron: SheetToggleNode(a); break;
+    case HitType::SheetTreeRow:
+        if (a >= 0 && a < static_cast<int>(s.tree.size()) && _wcsicmp(s.folder.c_str(), s.tree[a].path.c_str()) != 0)
+            SheetShowFolder(s.tree[a].path);
+        break;
+    case HitType::SheetFolderCheck:
+        if (a >= 0 && a < static_cast<int>(s.folderItems.size())) {
+            int at = SheetFind(s.folderItems[a].path);
+            SheetSetFolderItem(a, !(at >= 0 && s.items[at].on));
+        }
+        break;
+    case HitType::SheetFolderStrip:
+        s.pressFolder = a;
+        s.downPt = D2D1::Point2F(x, y);
+        break;
     case HitType::SheetCell:
     case HitType::SheetStrip:
         s.press = a;
@@ -224,6 +401,15 @@ void App::SheetDoubleClick(float x, float y) {
         InvalidateRect(hwnd_, nullptr, FALSE);
         return;
     }
+    if (h && h->type == HitType::SheetTreeRow) {   // Doppelklick auf einen Ordner: auf- oder zuklappen
+        SheetToggleNode(h->a);
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
+    if (h && (h->type == HitType::SheetTreeChevron || h->type == HitType::SheetFolderCheck)) {
+        SheetMouseDown(x, y);
+        return;
+    }
     SheetMouseDown(x, y);   // Buttons: wie ein zweiter Klick
 }
 
@@ -240,7 +426,8 @@ void App::SheetMouseMove(float x, float y) {
     hoverHit_ = hh;
     s.hover = hoverItem;
 
-    if (s.press >= 0 && !s.dragging && (std::fabs(x - s.downPt.x) > 5 || std::fabs(y - s.downPt.y) > 5)) {
+    if ((s.press >= 0 || s.pressFolder >= 0) && !s.dragging &&
+        (std::fabs(x - s.downPt.x) > 5 || std::fabs(y - s.downPt.y) > 5)) {
         s.dragging = true;
         s.editing = false;
     }
@@ -271,9 +458,11 @@ void App::SheetMouseMove(float x, float y) {
             }
         } else if (Inside(s.stripRc, x, y)) {
             int n = static_cast<int>(s.stripItemRc.size());
-            s.dropStrip = n;
-            for (int i = 0; i < n; ++i)
-                if (x < (s.stripItemRc[i].left + s.stripItemRc[i].right) / 2) { s.dropStrip = i; break; }
+            if (s.folder.empty()) {   // umsortieren nur im Streifen der Auswahl
+                s.dropStrip = n;
+                for (int i = 0; i < n; ++i)
+                    if (x < (s.stripItemRc[i].left + s.stripItemRc[i].right) / 2) { s.dropStrip = i; break; }
+            }
             // am Rand des Streifens mitscrollen
             if (x < s.stripRc.left + 40) s.stripScroll = std::max(0.0f, s.stripScroll - 12);
             else if (x > s.stripRc.right - 40) s.stripScroll += 12;
@@ -285,22 +474,27 @@ void App::SheetMouseMove(float x, float y) {
 
 void App::SheetMouseUp() {
     auto& s = sheet_;
-    if (s.dragging && s.press >= 0 && s.press < static_cast<int>(s.items.size())) {
+    if (s.pressFolder >= 0 && s.pressFolder < static_cast<int>(s.folderItems.size())) {
+        int at = SheetFind(s.folderItems[s.pressFolder].path);
+        if (s.dragging && s.dropOnPage && s.dropCell >= 0) {
+            // Bild aus dem Ordner auf die Seite gezogen: dazunehmen und an der Einfuegestelle ablegen
+            if (at < 0) {
+                SheetSetFolderItem(s.pressFolder, true);
+                at = SheetFind(s.folderItems[s.pressFolder].path);
+            }
+            SheetDropOnPage(at);
+            s.focus = SheetFind(s.folderItems[s.pressFolder].path);
+        } else if (!s.dragging && at >= 0 && s.items[at].on) {
+            // Klick: zur Seite des Bildes blaettern, wenn es schon im Kontaktabzug ist
+            std::vector<int> on = SheetOnItems();
+            auto it = std::find(on.begin(), on.end(), at);
+            if (it != on.end()) s.page = static_cast<int>(it - on.begin()) / SheetPerPage();
+            s.focus = at;
+        }
+    } else if (s.dragging && s.press >= 0 && s.press < static_cast<int>(s.items.size())) {
         int item = s.press;
         if (s.dropOnPage && s.dropCell >= 0) {
-            // Ziel: angehaktes Bild an der Einfuegestelle der Seite
-            std::vector<int> on = SheetOnItems();
-            on.erase(std::remove(on.begin(), on.end(), item), on.end());
-            size_t t = static_cast<size_t>(s.page) * SheetPerPage() + s.dropCell;
-            // die gezogene Position selbst nicht mitzaehlen, wenn sie davor auf derselben Seite lag
-            std::vector<int> before = SheetOnItems();
-            auto pos = std::find(before.begin(), before.end(), item);
-            if (pos != before.end() && static_cast<size_t>(pos - before.begin()) < t) --t;
-            int target;
-            if (t < on.size()) target = on[t];
-            else target = on.empty() ? static_cast<int>(s.items.size()) : on.back() + 1;
-            s.items[item].on = true;
-            SheetMove(item, target);
+            SheetDropOnPage(item);   // Ziel: angehaktes Bild an der Einfuegestelle der Seite
         } else if (s.dropStrip >= 0) {
             SheetMove(item, s.dropStrip);
         }
@@ -311,6 +505,7 @@ void App::SheetMouseUp() {
         if (it != on.end()) s.page = static_cast<int>(it - on.begin()) / SheetPerPage();
     }
     s.press = -1;
+    s.pressFolder = -1;
     s.dragging = false;
     s.dropCell = s.dropStrip = -1;
     s.flipDir = 0;
@@ -319,7 +514,8 @@ void App::SheetMouseUp() {
 
 void App::SheetWheel(float x, float y, int delta) {
     auto& s = sheet_;
-    if (Inside(s.stripRc, x, y)) s.stripScroll = std::max(0.0f, s.stripScroll - delta / 120.0f * 96);
+    if (Inside(s.treeRc, x, y)) s.treeScroll = std::max(0.0f, s.treeScroll - delta / 120.0f * 90);
+    else if (Inside(s.stripRc, x, y)) s.stripScroll = std::max(0.0f, s.stripScroll - delta / 120.0f * 96);
     else s.page = std::max(0, s.page + (delta > 0 ? -1 : 1));
     InvalidateRect(hwnd_, nullptr, FALSE);
 }

@@ -169,7 +169,7 @@ Daten liegen in `%LOCALAPPDATA%\peek`. Mit einer leeren Datei `peek.portable` ne
 - **Metadaten entfernen:** im Info-Bereich, für JPEG, PNG und WebP. Verlustfrei: Die Bilddaten bleiben unverändert.
 - **Merkliste und Sammlungen:** vormerken mit Stern, Ordner indexieren, solange peek läuft.
 - **Vergleichen:** zwei Bilder nebeneinander, Zoom synchron. Oder übereinander mit Trennlinie am Mauszeiger.
-- **Kontaktabzug:** A4 hoch/quer, Raster frei wählbar, Bilder per Ziehen sortieren. PDF mit eingebetteter Schrift.
+- **Kontaktabzug:** A4 hoch/quer, Raster frei wählbar, Bilder per Ziehen sortieren, Bilder aus anderen Ordnern über den Ordnerbaum links dazunehmen. PDF mit eingebetteter Schrift.
 - **Kacheltextur:** PNG-Sequenz zu einer PNG, pixelgenau. 8 und 16 Bit, Transparenz bleibt.
 - **Dateien:** Umbenennen, Eigenschaften, Öffnen mit, Kopieren, Einfügen, Ziehen auf Ordner oder in den geöffneten Ordner (auch zwischen peek-Fenstern), Papierkorb.
 - **Laufwerke:** lokale Laufwerke und eingebundene Netzlaufwerke (mit Laufwerksbuchstaben); nur online verfügbare Cloud-Dateien bekommen kein Vorschaubild.

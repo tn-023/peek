@@ -319,6 +319,45 @@ if (-not $Native) {
     Stop-Process $p -Force
 }
 
+# Kontaktabzug: Seitenleiste mit Auswahl und Ordnerbaum (nur einmal)
+if (-not $Native) {
+    $sub = Join-Path $Root 'kontakt-ordner'
+    New-Item -ItemType Directory -Force -Path $sub | Out-Null
+    foreach ($n in 'eins', 'zwei', 'drei', 'vier') { Copy-Item (Join-Path $Root 'foto.jpg') (Join-Path $sub "$n.jpg") }
+    Copy-Item (Join-Path $Root 'grafik.png') (Join-Path $sub 'fuenf.png')
+    $p = Start-Peek @("`"$Root`"", '--sheet', '--size=1300x860')
+    $h = $p.MainWindowHandle
+    Start-Sleep -Seconds 2
+    Shot $h 'kontakt-auswahl' 0
+    Stop-Process $p -Force
+    $p = Start-Peek @("`"$Root`"", "`"--sheet-folder=$sub`"", '--size=1300x860')
+    $h = $p.MainWindowHandle
+    Start-Sleep -Seconds 2
+    Shot $h 'kontakt-ordner' 0
+    $r = Frame $h
+    # erstes Bild im Streifen anhaken (Kaestchen oben links), zweites auf die Seite ziehen
+    $sy = $r.Bottom - 136 + 16
+    Click ($r.Left + 236 + 16 + 13) ($sy + 13)
+    Start-Sleep -Milliseconds 500
+    $dx = $r.Left + 236 + 16 + 98 + 44; $dy = $sy + 44
+    MouseTo $dx $dy
+    [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    $tx = $r.Left + 236 + (($r.Right - $r.Left) - 236) / 2; $ty = $r.Top + 330
+    for ($i = 1; $i -le 12; $i++) { MouseTo ([int]($dx + ($tx - $dx) * $i / 12)) ([int]($dy + ($ty - $dy) * $i / 12)); Start-Sleep -Milliseconds 40 }
+    Start-Sleep -Milliseconds 300
+    Shot $h 'kontakt-ziehen' 0
+    [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 500
+    Shot $h 'kontakt-ordner-gewaehlt' 0
+    # zurueck zur Auswahl
+    Click ($r.Left + 100) ($r.Top + 112)
+    Start-Sleep -Milliseconds 600
+    Shot $h 'kontakt-auswahl-danach' 0
+    Stop-Process $p -Force
+    Start-Sleep -Milliseconds 500
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $sub
+}
+
 # Akzentfarbe: Auswahl und eigene Farbe (Bildschirmfotos, nur einmal)
 if (-not $Native) {
     foreach ($m in @(@('--test-accent', 'akzent-auswahl'), @('--test-accent=picker', 'akzent-eigene'))) {

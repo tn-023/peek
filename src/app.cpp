@@ -141,6 +141,7 @@ bool App::Init(HINSTANCE inst, int show) {
     // Startordner: Kommandozeile, zuletzt genutzt, Bilder, erstes Laufwerk
     std::wstring start, select;
     bool openSettings = false, openSheet = false, openAtlas = false;
+    std::wstring sheetFolder;   // nur zum Pruefen: Kontaktabzug mit diesem Ordner in der Seitenleiste
     int argc = 0;
     if (LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
         // Optionen: --view=grid|list  --info  --tile=N  --size=BxH  --viewer=<Datei> [--crop]  --settings
@@ -160,6 +161,7 @@ bool App::Init(HINSTANCE inst, int show) {
             if (a == L"--theme=dark" || a == L"--theme=light") { settings_.theme = a == L"--theme=dark" ? 2 : 1; ApplyTheme(); continue; }
             if (a == L"--group") { settings_.group = true; sortFromCli_ = true; continue; }
             if (a == L"--sheet") { openSheet = true; continue; }
+            if (!value(L"--sheet-folder=").empty()) { openSheet = true; sheetFolder = value(L"--sheet-folder="); continue; }
             if (a == L"--crop") { pendingCrop_ = true; continue; }
             if (a == L"--atlas") { openAtlas = true; continue; }
             if (!value(L"--term=").empty()) { pendingTerm_ = value(L"--term="); continue; }
@@ -236,6 +238,10 @@ bool App::Init(HINSTANCE inst, int show) {
     if (!start.empty()) Navigate(start, false, select);
     if (openSettings) OpenSettings();
     if (openSheet && !start.empty()) OpenContactSheet({start});   // nur fuer Dokumentation/Tests
+    if (sheet_.open && !sheetFolder.empty()) {
+        SheetBuildTree(sheetFolder);
+        SheetShowFolder(sheetFolder);
+    }
     if (openAtlas && !start.empty()) OpenAtlas(start);
 
     ShowWindow(hwnd_, settings_.maximized ? SW_SHOWMAXIMIZED : show);
@@ -2325,21 +2331,27 @@ void App::BuildSidebar() {
         sidebar_.push_back({SidebarItem::SavedSearch, settings_.searches[i].name, L"", 0xE721, static_cast<int>(i)});
     sidebar_.push_back({SidebarItem::Header, T(L"Laufwerke"), L"", 0});
     for (auto& d : LocalDrives()) {
-        UINT type = GetDriveTypeW(d.c_str());
-        std::wstring name;
-        if (type == DRIVE_REMOTE) {
-            // Netzlaufwerk: Name aus der Zuordnung, ohne den Server zu fragen (der koennte nicht erreichbar sein)
-            name = NetworkDriveLabel(d);
-            if (name.empty()) name = T(L"Netzlaufwerk");
-        } else {
-            wchar_t label[MAX_PATH + 1] = {};
-            GetVolumeInformationW(d.c_str(), label, MAX_PATH, nullptr, nullptr, nullptr, nullptr, 0);
-            name = label[0] ? std::wstring(label) : std::wstring(T(L"Lokaler Datenträger"));
-        }
-        name += L" (" + d.substr(0, 2) + L")";
-        wchar_t glyph = type == DRIVE_REMOVABLE ? 0xE88E : type == DRIVE_REMOTE ? 0xE8CE : 0xEDA2;
+        wchar_t glyph = 0;
+        std::wstring name = DriveName(d, &glyph);
         sidebar_.push_back({SidebarItem::Drive, name, d, glyph});
     }
+}
+
+std::wstring App::DriveName(const std::wstring& d, wchar_t* glyph) {
+    UINT type = GetDriveTypeW(d.c_str());
+    std::wstring name;
+    if (type == DRIVE_REMOTE) {
+        // Netzlaufwerk: Name aus der Zuordnung, ohne den Server zu fragen (der koennte nicht erreichbar sein)
+        name = NetworkDriveLabel(d);
+        if (name.empty()) name = T(L"Netzlaufwerk");
+    } else {
+        wchar_t label[MAX_PATH + 1] = {};
+        GetVolumeInformationW(d.c_str(), label, MAX_PATH, nullptr, nullptr, nullptr, nullptr, 0);
+        name = label[0] ? std::wstring(label) : std::wstring(T(L"Lokaler Datenträger"));
+    }
+    name += L" (" + d.substr(0, 2) + L")";
+    if (glyph) *glyph = type == DRIVE_REMOVABLE ? 0xE88E : type == DRIVE_REMOTE ? 0xE8CE : 0xEDA2;
+    return name;
 }
 
 // ---------------------------------------------------------------------------

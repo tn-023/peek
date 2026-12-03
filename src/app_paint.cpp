@@ -3314,13 +3314,27 @@ void App::PaintSheet(ID2D1DeviceContext* dc) {
 
     // --- Werkzeugleiste
     const float toolH = 52, optH = 48, stripH = 136;
+    const float sw = SheetSideWidth();
     dc->FillRectangle(D2D1::RectF(0, 0, W_, toolH), r_.Brush(t.status));
+    float lx = 16;
+    if (W_ >= 900) {
+        // Seitenleiste ein-/ausblenden (wie im Hauptfenster)
+        D2D1_RECT_F tr = D2D1::RectF(8, 10, 44, toolH - 10);
+        int idx = static_cast<int>(hits_.size());
+        hits_.push_back({tr, HitType::SheetSideToggle, 0});
+        if (float ha_ = Hov(idx); ha_ > 0) FillRound(dc, tr, 5, WithAlpha(t.hover, t.hover.a * ha_));
+        wchar_t gt[2] = {0xE700, 0};
+        DrawText(dc, gt, tr, r_.Icon(15), t.text);
+        lx = 56;
+    }
     wchar_t gi[2] = {0xECA5, 0};
-    DrawText(dc, gi, D2D1::RectF(16, 0, 40, toolH), r_.Icon(15), t.text);
-    DrawText(dc, T(L"Kontaktabzug"), D2D1::RectF(48, 0, 220, toolH), r_.Text(15, DWRITE_FONT_WEIGHT_SEMI_BOLD), t.text);
+    DrawText(dc, gi, D2D1::RectF(lx, 0, lx + 24, toolH), r_.Icon(15), t.text);
+    IDWriteTextFormat* titleF = r_.Text(15, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+    DrawText(dc, T(L"Kontaktabzug"), D2D1::RectF(lx + 32, 0, lx + 260, toolH), titleF, t.text);
+    float cx0 = lx + 32 + r_.MeasureText(T(L"Kontaktabzug"), titleF) + 16;
     std::wstring cnt = TF(L"{0} von {1} Bildern", {Thousands(on.size()), Thousands(s.items.size())}) + L"  ·  " +
                        Thousands(pages) + (pages == 1 ? T(L" Seite") : T(L" Seiten"));
-    DrawText(dc, cnt, D2D1::RectF(170, 0, W_ / 2 + 120, toolH), r_.Text(12.5f), t.text2);
+    DrawText(dc, cnt, D2D1::RectF(cx0, 0, std::max(cx0, W_ / 2 + 120), toolH), r_.Text(12.5f), t.text2);
     IDWriteTextFormat* bf = r_.Text(13, DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_TEXT_ALIGNMENT_CENTER);
     auto toolButton = [&](HitType type, const std::wstring& label, float right, bool primary) {
         float w = r_.MeasureText(label, bf) + 36;
@@ -3348,7 +3362,7 @@ void App::PaintSheet(ID2D1DeviceContext* dc) {
     }
 
     // --- Optionen (wie die Filterleiste)
-    float ox = 16, oy = toolH + 8, oh = 32;
+    float ox = sw + 16, oy = toolH + 8, oh = 32;
     IDWriteTextFormat* of = r_.Text(13);
     auto chip = [&](HitType type, const std::wstring& label, bool active, bool enabled, wchar_t glyph, bool drop) {
         float w = r_.MeasureText(label, of) + 24 + (glyph ? 24 : 0) + (drop ? 18 : 0);
@@ -3410,10 +3424,12 @@ void App::PaintSheet(ID2D1DeviceContext* dc) {
     so.lineFactor = fr.LineFactor();
     SheetGeometry g = ComputeSheet(so);
     const float areaTop = toolH + optH + 8, areaBottom = H_ - stripH - 8, arrowW = 56;
-    float availW = std::max(50.0f, W_ - 2 * arrowW - 32), availH = std::max(50.0f, areaBottom - areaTop - 16);
+    const float areaW = W_ - sw;
+    float availW = std::max(50.0f, areaW - 2 * arrowW - 32), availH = std::max(50.0f, areaBottom - areaTop - 16);
     float k = std::min(availW / g.pageW, availH / g.pageH);
     float pw = g.pageW * k, ph = g.pageH * k;
-    D2D1_RECT_F page = D2D1::RectF((W_ - pw) / 2, areaTop + 8 + (availH - ph) / 2, (W_ + pw) / 2, areaTop + 8 + (availH - ph) / 2 + ph);
+    D2D1_RECT_F page = D2D1::RectF(sw + (areaW - pw) / 2, areaTop + 8 + (availH - ph) / 2, sw + (areaW + pw) / 2,
+                                   areaTop + 8 + (availH - ph) / 2 + ph);
     s.pageRc = page;
     s.scale = k;
     for (int i = 4; i >= 1; --i)
@@ -3532,13 +3548,100 @@ void App::PaintSheet(ID2D1DeviceContext* dc) {
     arrow(HitType::SheetPrev, 0xE76B, page.left - 34, s.page > 0, s.prevRc);
     arrow(HitType::SheetNext, 0xE76C, page.right + 34, s.page < pages - 1, s.nextRc);
 
-    // --- Bildstreifen
-    D2D1_RECT_F strip = D2D1::RectF(0, H_ - stripH, W_, H_);
+    // --- Seitenleiste: Auswahl und Ordnerbaum
+    s.treeRc = D2D1::RectF(0, 0, 0, 0);
+    if (sw > 0) {
+        dc->FillRectangle(D2D1::RectF(0, toolH, sw, H_), r_.Brush(t.status));
+        IDWriteTextFormat* rf = r_.Text(13);
+        auto rowBg = [&](const D2D1_RECT_F& rc, int idx, bool active, bool marked) {
+            if (active) {
+                FillRound(dc, rc, 5, t.press);
+                FillRound(dc, D2D1::RectF(rc.left, rc.top + 8, rc.left + 3, rc.bottom - 8), 1.5f, accent_);
+            } else if (marked) {
+                FillRound(dc, rc, 5, WithAlpha(accent_, 0.12f));
+            }
+            if (!active)
+                if (float ha_ = Hov(idx); ha_ > 0) FillRound(dc, rc, 5, WithAlpha(t.hover, t.hover.a * ha_));
+        };
+        float y = toolH + 8;
+        {
+            D2D1_RECT_F rc = D2D1::RectF(8, y, sw - 8, y + 36);
+            int idx = static_cast<int>(hits_.size());
+            hits_.push_back({rc, HitType::SheetSelection, 0});
+            rowBg(rc, idx, s.folder.empty(), false);
+            wchar_t g1[2] = {0xE762, 0};
+            DrawText(dc, g1, D2D1::RectF(rc.left + 10, rc.top, rc.left + 34, rc.bottom), r_.Icon(14), t.text2);
+            std::wstring n = Thousands(on.size());
+            IDWriteTextFormat* nf = r_.Text(12.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_TRAILING);
+            DrawText(dc, n, D2D1::RectF(rc.right - 80, rc.top, rc.right - 12, rc.bottom), nf, t.text2);
+            DrawText(dc, T(L"Auswahl"), D2D1::RectF(rc.left + 40, rc.top, rc.right - 12 - r_.MeasureText(n, nf) - 8, rc.bottom),
+                     rf, t.text);
+            y = rc.bottom + 10;
+        }
+        DrawText(dc, T(L"Ordner"), D2D1::RectF(20, y, sw - 12, y + 24), r_.Text(11.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD), t.text3);
+        y += 28;
+        const float rowH = 30, indent = 16;
+        D2D1_RECT_F tree = D2D1::RectF(0, y, sw, H_ - 8);
+        s.treeRc = tree;
+        float viewH = tree.bottom - tree.top;
+        float totalH = static_cast<float>(s.tree.size()) * rowH;
+        if (s.revealMarked) {
+            s.revealMarked = false;
+            for (size_t i = 0; i < s.tree.size(); ++i)
+                if (_wcsicmp(s.tree[i].path.c_str(), s.marked.c_str()) == 0) {
+                    float top = static_cast<float>(i) * rowH;
+                    if (top < s.treeScroll || top + rowH > s.treeScroll + viewH) s.treeScroll = top - viewH / 2 + rowH / 2;
+                    break;
+                }
+        }
+        s.treeScroll = std::clamp(s.treeScroll, 0.0f, std::max(0.0f, totalH - viewH));
+        dc->PushAxisAlignedClip(tree, D2D1_ANTIALIAS_MODE_ALIASED);
+        int first = std::max(0, static_cast<int>(s.treeScroll / rowH));
+        for (int i = first; i < static_cast<int>(s.tree.size()); ++i) {
+            float ry = tree.top + i * rowH - s.treeScroll;
+            if (ry > tree.bottom) break;
+            const auto& n = s.tree[i];
+            D2D1_RECT_F rc = D2D1::RectF(8, ry, sw - 8, ry + rowH);
+            D2D1_RECT_F hitRc = D2D1::RectF(rc.left, std::max(rc.top, tree.top), rc.right, std::min(rc.bottom, tree.bottom));
+            int idx = static_cast<int>(hits_.size());
+            hits_.push_back({hitRc, HitType::SheetTreeRow, i});
+            bool active = !s.folder.empty() && _wcsicmp(s.folder.c_str(), n.path.c_str()) == 0;
+            bool marked = s.folder.empty() && _wcsicmp(s.marked.c_str(), n.path.c_str()) == 0;
+            rowBg(rc, idx, active, marked);
+            float x = rc.left + 4 + n.depth * indent;
+            if (!n.empty) {
+                D2D1_RECT_F cr = D2D1::RectF(x, rc.top + 3, x + 20, rc.bottom - 3);
+                int cIdx = static_cast<int>(hits_.size());
+                hits_.push_back({D2D1::RectF(cr.left, std::max(cr.top, tree.top), cr.right, std::min(cr.bottom, tree.bottom)),
+                                 HitType::SheetTreeChevron, i});
+                if (float ha_ = Hov(cIdx); ha_ > 0) FillRound(dc, cr, 4, WithAlpha(t.hover, t.hover.a * ha_));
+                wchar_t gc[2] = {static_cast<wchar_t>(n.expanded ? 0xE70D : 0xE76C), 0};
+                DrawText(dc, gc, cr, r_.Icon(8), t.text2);
+            }
+            wchar_t gf[2] = {n.glyph ? n.glyph : static_cast<wchar_t>(0xE8B7), 0};
+            DrawText(dc, gf, D2D1::RectF(x + 22, rc.top, x + 44, rc.bottom), r_.Icon(13), t.text2);
+            float lx2 = x + 50, maxW = std::max(0.0f, rc.right - 8 - lx2);
+            std::wstring label = EndEllipsis(n.label, maxW, [&](const std::wstring& z) { return r_.MeasureText(z, rf); });
+            DrawText(dc, label, D2D1::RectF(lx2, rc.top, rc.right - 4, rc.bottom), rf, t.text);
+        }
+        dc->PopAxisAlignedClip();
+        // Rollbalken, wenn der Baum nicht ganz passt
+        if (totalH > viewH + 1) {
+            float bh = std::max(24.0f, viewH * viewH / totalH);
+            float by = tree.top + (viewH - bh) * (s.treeScroll / (totalH - viewH));
+            FillRound(dc, D2D1::RectF(sw - 6, by, sw - 3, by + bh), 1.5f, WithAlpha(t.text3, 0.6f));
+        }
+    }
+
+    // --- Bildstreifen: Bilder der Auswahl oder des gewaehlten Ordners
+    const bool folderMode = !s.folder.empty();
+    D2D1_RECT_F strip = D2D1::RectF(sw, H_ - stripH, W_, H_);
     s.stripRc = strip;
     dc->FillRectangle(strip, r_.Brush(t.status));
     const float th = 88, gapS = 10;
-    float total = s.items.size() * (th + gapS) - gapS + 32;
-    s.stripScroll = std::clamp(s.stripScroll, 0.0f, std::max(0.0f, total - W_));
+    const size_t count = folderMode ? s.folderItems.size() : s.items.size();
+    float total = count * (th + gapS) - gapS + 32;
+    s.stripScroll = std::clamp(s.stripScroll, 0.0f, std::max(0.0f, total - (W_ - sw)));
     dc->PushAxisAlignedClip(strip, D2D1_ANTIALIAS_MODE_ALIASED);
     s.stripItemRc.clear();
     std::unordered_set<int> onPage;
@@ -3546,29 +3649,43 @@ void App::PaintSheet(ID2D1DeviceContext* dc) {
         size_t ci = static_cast<size_t>(s.page) * per + c;
         if (ci < on.size()) onPage.insert(on[ci]);
     }
-    float sx = 16 - s.stripScroll, sy = strip.top + 16;
-    for (size_t i = 0; i < s.items.size(); ++i) {
+    // Ordneransicht: Pfad -> Bild im Kontaktabzug
+    std::unordered_map<std::wstring, int> inSheet;
+    if (folderMode)
+        for (size_t i = 0; i < s.items.size(); ++i) inSheet[ToLower(s.items[i].e.path)] = static_cast<int>(i);
+    if (folderMode && s.folderItems.empty())
+        DrawText(dc, T(L"Keine Bilder in diesem Ordner"), D2D1::RectF(sw + 24, strip.top, W_ - 16, strip.bottom),
+                 r_.Text(13), t.text2);
+    float sx = sw + 16 - s.stripScroll, sy = strip.top + 16;
+    for (size_t i = 0; i < count; ++i) {
         D2D1_RECT_F rc = D2D1::RectF(sx, sy, sx + th, sy + th);
         s.stripItemRc.push_back(rc);
         sx += th + gapS;
-        if (rc.right < 0 || rc.left > W_) continue;
-        const auto& it = s.items[i];
-        EnsureThumb(it.e, 1, frame_);
-        Bmp& b = bmps_[it.e.path];
+        if (rc.right < sw || rc.left > W_) continue;
+        const FileEntry& fe = folderMode ? s.folderItems[i] : s.items[i].e;
+        int item = static_cast<int>(i);          // Index in items (Ordneransicht: -1, wenn nicht dabei)
+        if (folderMode) {
+            auto f = inSheet.find(ToLower(fe.path));
+            item = f == inSheet.end() ? -1 : f->second;
+        }
+        const bool checked = item >= 0 && s.items[item].on;
+        EnsureThumb(fe, 1, frame_);
+        Bmp& b = bmps_[fe.path];
         b.lastUse = frame_;
         int idx = static_cast<int>(hits_.size());
-        hits_.push_back({rc, HitType::SheetStrip, static_cast<int>(i)});
+        hits_.push_back({rc, folderMode ? HitType::SheetFolderStrip : HitType::SheetStrip, static_cast<int>(i)});
         if (float ha_ = Hov(idx); ha_ > 0) FillRound(dc, D2D1::RectF(rc.left - 4, rc.top - 4, rc.right + 4, rc.bottom + 4), 6, WithAlpha(t.hover, t.hover.a * ha_));
-        float opacity = it.on ? 1.0f : 0.3f;
-        if (s.dragging && s.press == static_cast<int>(i)) opacity = 0.2f;
+        float opacity = (checked || folderMode) ? 1.0f : 0.3f;
+        if (s.dragging && (folderMode ? s.pressFolder : s.press) == static_cast<int>(i)) opacity = 0.2f;
         if (b.bmp) DrawBitmapFit(dc, &b, rc, 2.0f, opacity);
         else FillRound(dc, rc, 4, t.chip);
-        if (onPage.count(static_cast<int>(i)))
+        if (item >= 0 && onPage.count(item))
             FillRound(dc, D2D1::RectF(rc.left + 8, rc.bottom + 5, rc.right - 8, rc.bottom + 8), 1.5f, accent_);
         // Kaestchen
         D2D1_RECT_F cb = D2D1::RectF(rc.left + 4, rc.top + 4, rc.left + 22, rc.top + 22);
-        hits_.push_back({D2D1::RectF(cb.left - 3, cb.top - 3, cb.right + 3, cb.bottom + 3), HitType::SheetStripCheck, static_cast<int>(i)});
-        if (it.on) {
+        hits_.push_back({D2D1::RectF(cb.left - 3, cb.top - 3, cb.right + 3, cb.bottom + 3),
+                         folderMode ? HitType::SheetFolderCheck : HitType::SheetStripCheck, static_cast<int>(i)});
+        if (checked) {
             FillRound(dc, cb, 4, accent_);
             wchar_t g2[2] = {0xE73E, 0};
             DrawText(dc, g2, cb, r_.Icon(10), D2D1::ColorF(1, 1, 1, 1));
@@ -3576,11 +3693,11 @@ void App::PaintSheet(ID2D1DeviceContext* dc) {
             FillRound(dc, cb, 4, D2D1::ColorF(1, 1, 1, 0.85f));
         }
         dc->DrawRoundedRectangle(D2D1::RoundedRect(cb, 4, 4), r_.Brush(D2D1::ColorF(0, 0, 0, 0.35f)), 1.0f);
-        if (s.focus == static_cast<int>(i) && !s.dragging)
+        if (item >= 0 && s.focus == item && !s.dragging)
             dc->DrawRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(rc.left - 3, rc.top - 3, rc.right + 3, rc.bottom + 3), 5, 5),
                                      r_.Brush(accent_), 2.0f);
     }
-    if (s.dragging && !s.dropOnPage && s.dropStrip >= 0 && !s.stripItemRc.empty()) {
+    if (!folderMode && s.dragging && !s.dropOnPage && s.dropStrip >= 0 && !s.stripItemRc.empty()) {
         float bx = s.dropStrip < static_cast<int>(s.stripItemRc.size()) ? s.stripItemRc[s.dropStrip].left - gapS / 2
                                                                          : s.stripItemRc.back().right + gapS / 2;
         dc->FillRoundedRectangle(D2D1::RoundedRect(D2D1::RectF(bx - 1.5f, sy - 4, bx + 1.5f, sy + th + 4), 1.5f, 1.5f), r_.Brush(accent_));
@@ -3588,8 +3705,11 @@ void App::PaintSheet(ID2D1DeviceContext* dc) {
     dc->PopAxisAlignedClip();
 
     // gezogenes Bild am Mauszeiger
-    if (s.dragging && s.press >= 0 && s.press < static_cast<int>(s.items.size())) {
-        Bmp& b = bmps_[s.items[s.press].e.path];
+    const FileEntry* dragged = nullptr;
+    if (s.dragging && s.pressFolder >= 0 && s.pressFolder < static_cast<int>(s.folderItems.size())) dragged = &s.folderItems[s.pressFolder];
+    else if (s.dragging && s.press >= 0 && s.press < static_cast<int>(s.items.size())) dragged = &s.items[s.press].e;
+    if (dragged) {
+        Bmp& b = bmps_[dragged->path];
         D2D1_RECT_F gr = D2D1::RectF(s.mouse.x - 36, s.mouse.y - 36, s.mouse.x + 36, s.mouse.y + 36);
         if (b.bmp) DrawBitmapFit(dc, &b, gr, 2.0f, 0.85f);
     }

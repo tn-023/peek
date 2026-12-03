@@ -20,7 +20,7 @@ struct Settings {
     int theme = 0;
     int language = 0;            // 0 = wie Windows, 1 = Deutsch, 2 = Englisch
     // Kontaktabzug
-    bool sheetLandscape = false, sheetNames = true, sheetExts = true;
+    bool sheetLandscape = false, sheetNames = true, sheetExts = true, sheetSidebar = true;
     int sheetCols = 4, sheetRows = 5, sheetQuality = 1;          // 0 wie Windows (Standard), 1 hell, 2 dunkel
     int colW[5] = {360, 150, 170, 100, 120};   // Name, Datum, Typ, Groesse, Aufloesung
     bool showHidden = false;

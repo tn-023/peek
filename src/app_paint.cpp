@@ -1438,7 +1438,7 @@ void App::DrawFolderCount(ID2D1DeviceContext* dc, const FileEntry& e, const D2D1
     }
     // Ziffern sitzen in der Zeilenbox etwas unter der Mitte: um diesen Anteil der Schriftgroesse anheben
     float cy = (tab.top + darkBottom) / 2 - 0.025f * size;
-    DrawText(dc, text, D2D1::RectF(tab.left + pad, cy - size, tab.right, cy + size), f, D2D1::ColorF(0, 0, 0, 0.78f * opacity));
+    DrawText(dc, text, D2D1::RectF(tab.left + pad, cy - size, tab.right, cy + size), f, D2D1::ColorF(0, 0, 0, 0.28f * opacity));
 }
 
 // ---------------------------------------------------------------------------

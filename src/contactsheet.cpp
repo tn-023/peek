@@ -150,7 +150,11 @@ void App::SheetBuildTree(const std::wstring& reveal) {
         std::wstring a = here, b = reveal;
         while (!a.empty() && a.back() == L'\\') a.pop_back();
         while (!b.empty() && b.back() == L'\\') b.pop_back();
-        if (_wcsicmp(a.c_str(), b.c_str()) == 0) { s.marked = here; break; }
+        if (_wcsicmp(a.c_str(), b.c_str()) == 0) {
+            s.marked = here;
+            if (s.tree[row].depth > 0) s.tree[row].empty = ListSubfolders(here, settings_.showHidden).empty();
+            break;
+        }
         if (!s.tree[row].expanded) SheetToggleNode(row);
         int next = -1;
         depth = s.tree[row].depth + 1;
@@ -197,6 +201,12 @@ void App::SheetShowFolder(const std::wstring& dir) {
     s.stripScroll = 0;
     s.pressFolder = -1;
     if (dir.empty()) return;
+    // angewaehlter Ordner ohne Unterordner: kein Aufklapp-Pfeil
+    for (auto& n : s.tree)
+        if (!n.expanded && !n.empty && _wcsicmp(n.path.c_str(), dir.c_str()) == 0) {
+            n.empty = ListSubfolders(dir, settings_.showHidden).empty();
+            break;
+        }
     EnumerateFolder(dir, false, settings_.showHidden, [] { return false; }, [&](std::vector<FileEntry>&& part) {
         for (auto& e : part)
             if (e.kind == Kind::Image && !e.offline) s.folderItems.push_back(std::move(e));

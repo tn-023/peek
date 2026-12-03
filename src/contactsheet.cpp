@@ -120,14 +120,16 @@ void App::OpenContactSheet(const std::vector<std::wstring>& paths) {
 // Seitenleiste: Auswahl und Ordnerbaum
 
 float App::SheetSideWidth() const {
-    return settings_.sheetSidebar && W_ >= 900 ? 236.0f : 0.0f;
+    if (!settings_.sheetSidebar || W_ < 900) return 0.0f;
+    // in der Breite verstellbar; die Seite daneben behaelt mindestens 640 DIP
+    return std::clamp(static_cast<float>(settings_.sheetSidebarW), 160.0f, std::max(160.0f, std::min(800.0f, W_ - 640.0f)));
 }
 
 void App::SheetBuildTree(const std::wstring& reveal) {
     auto& s = sheet_;
     s.tree.clear();
     s.marked.clear();
-    s.treeScroll = 0;
+    s.treeScroll = s.treeScrollX = 0;
     for (auto& d : LocalDrives()) {
         SheetState::TreeNode n;
         n.path = d;
@@ -372,6 +374,35 @@ void App::SheetMouseDown(float x, float y) {
         settings_.Save();
         if (settings_.sheetSidebar) s.revealMarked = true;
         break;
+    case HitType::SheetTreeVBar:
+    case HitType::SheetTreeHBar: {
+        // Rollbalken: am Griff ziehen; Klick daneben setzt den Griff dorthin und zieht weiter
+        bool vert = type == HitType::SheetTreeVBar;
+        const D2D1_RECT_F& v = s.treeView;
+        float view = vert ? v.bottom - v.top : v.right - v.left;
+        float total = vert ? s.treeContentH : s.treeContentW;
+        if (total > view) {
+            float track = view, thumb = std::max(24.0f, view * view / total);
+            float pos = vert ? s.treeScroll : s.treeScrollX;
+            float t0 = (vert ? v.top : v.left) + (track - thumb) * pos / (total - view);
+            float m = vert ? y : x;
+            if (m < t0 || m > t0 + thumb) {
+                pos = std::clamp((m - (vert ? v.top : v.left) - thumb / 2) / (track - thumb) * (total - view), 0.0f, total - view);
+                (vert ? s.treeScroll : s.treeScrollX) = pos;
+            }
+            s.sideDrag = vert ? 1 : 2;
+            s.sideDragFrom = m;
+            s.sideDragVal = pos;
+            SetCapture(hwnd_);
+        }
+        break;
+    }
+    case HitType::SheetSideSplit:
+        s.sideDrag = 3;
+        s.sideDragFrom = x;
+        s.sideDragVal = SheetSideWidth();
+        SetCapture(hwnd_);
+        break;
     case HitType::SheetSelection:
         if (!s.folder.empty()) SheetShowFolder(L"");
         break;
@@ -425,6 +456,21 @@ void App::SheetDoubleClick(float x, float y) {
 
 void App::SheetMouseMove(float x, float y) {
     auto& s = sheet_;
+    if (s.sideDrag) {
+        const D2D1_RECT_F& v = s.treeView;
+        if (s.sideDrag == 3) {
+            settings_.sheetSidebarW = static_cast<int>(std::clamp(s.sideDragVal + x - s.sideDragFrom, 160.0f, 800.0f));
+        } else {
+            bool vert = s.sideDrag == 1;
+            float view = vert ? v.bottom - v.top : v.right - v.left;
+            float total = vert ? s.treeContentH : s.treeContentW;
+            float thumb = std::max(24.0f, view * view / std::max(total, 1.0f));
+            float d = ((vert ? y : x) - s.sideDragFrom) / std::max(1.0f, view - thumb) * (total - view);
+            (vert ? s.treeScroll : s.treeScrollX) = std::clamp(s.sideDragVal + d, 0.0f, std::max(0.0f, total - view));
+        }
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     s.mouse = D2D1::Point2F(x, y);
     // Hover fuer Buttons und Bilder
     int hh = -1;
@@ -484,6 +530,16 @@ void App::SheetMouseMove(float x, float y) {
 
 void App::SheetMouseUp() {
     auto& s = sheet_;
+    if (s.sideDrag) {
+        if (s.sideDrag == 3) {
+            settings_.sheetSidebarW = static_cast<int>(SheetSideWidth());   // auf die tatsaechliche Breite begrenzen
+            settings_.Save();
+        }
+        s.sideDrag = 0;
+        if (GetCapture() == hwnd_) ReleaseCapture();
+        InvalidateRect(hwnd_, nullptr, FALSE);
+        return;
+    }
     if (s.pressFolder >= 0 && s.pressFolder < static_cast<int>(s.folderItems.size())) {
         int at = SheetFind(s.folderItems[s.pressFolder].path);
         if (s.dragging && s.dropOnPage && s.dropCell >= 0) {
@@ -522,10 +578,15 @@ void App::SheetMouseUp() {
     InvalidateRect(hwnd_, nullptr, FALSE);
 }
 
-void App::SheetWheel(float x, float y, int delta) {
+void App::SheetWheel(float x, float y, int delta, bool horizontal) {
     auto& s = sheet_;
-    if (Inside(s.treeRc, x, y)) s.treeScroll = std::max(0.0f, s.treeScroll - delta / 120.0f * 90);
-    else if (Inside(s.stripRc, x, y)) s.stripScroll = std::max(0.0f, s.stripScroll - delta / 120.0f * 96);
+    // Ordnerbaum: senkrecht, mit Umschalt oder Kipprad waagerecht (Begrenzen beim Zeichnen)
+    if (Inside(s.treeRc, x, y)) {
+        if (horizontal) s.treeScrollX = std::max(0.0f, s.treeScrollX + delta / 120.0f * 60);
+        else s.treeScroll = std::max(0.0f, s.treeScroll - delta / 120.0f * 90);
+    } else if (horizontal) {
+        if (Inside(s.stripRc, x, y)) s.stripScroll = std::max(0.0f, s.stripScroll + delta / 120.0f * 96);
+    } else if (Inside(s.stripRc, x, y)) s.stripScroll = std::max(0.0f, s.stripScroll - delta / 120.0f * 96);
     else s.page = std::max(0, s.page + (delta > 0 ? -1 : 1));
     InvalidateRect(hwnd_, nullptr, FALSE);
 }

@@ -1015,7 +1015,11 @@ void App::OnRButtonUp(float x, float y) {
 
 void App::OnWheel(float x, float y, int delta, WPARAM keys) {
     if (renameHost_) FinishRename(true);   // beim Blaettern wuerde das Eingabefeld nicht mehr ueber dem Namen stehen
-    if (sheet_.open) { SheetWheel(x, y, delta); return; }
+    if (sheet_.open) {   // mit Umschalt: waagerecht (Mausrad nach unten = nach rechts)
+        if (keys & MK_SHIFT) SheetWheel(x, y, -delta, true);
+        else SheetWheel(x, y, delta);
+        return;
+    }
     if (atlas_.open) return;
     if (!compare_.open && dup_.open) { DupWheel(delta); return; }
     if (compare_.open) {   // synchron zoomen, Punkt unter dem Mauszeiger bleibt stehen

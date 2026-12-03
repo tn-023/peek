@@ -536,6 +536,14 @@ LRESULT App::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
         OnWheel(pt.x / s, pt.y / s, GET_WHEEL_DELTA_WPARAM(wp), GET_KEYSTATE_WPARAM(wp));
         return 0;
     }
+    case WM_MOUSEHWHEEL:   // Kipprad / waagerecht wischen: nur im Kontaktabzug (Ordnerbaum, Bildstreifen)
+        if (sheet_.open) {
+            POINT pt = {GET_X_LPARAM(lp), GET_Y_LPARAM(lp)};
+            ScreenToContent(pt);
+            SheetWheel(pt.x / s, pt.y / s, GET_WHEEL_DELTA_WPARAM(wp), true);
+            return 0;
+        }
+        break;
     case WM_KEYDOWN:
     case WM_SYSKEYDOWN:
         if (autoScroll_) { StopAutoScroll(); if (wp == VK_ESCAPE) return 0; }
@@ -566,6 +574,7 @@ LRESULT App::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
                 const Hit* sh = HitAt(pt.x / s, pt.y / s);
                 LPCWSTR c = IDC_ARROW;
                 if (sheet_.dragging) c = IDC_SIZEALL;
+                else if (sheet_.sideDrag == 3 || (sh && sh->type == HitType::SheetSideSplit)) c = IDC_SIZEWE;
                 else if (sh && sh->type == HitType::SheetHeadline) c = IDC_IBEAM;
                 else if (sh && (sh->type == HitType::SheetCell || sh->type == HitType::SheetStrip)) c = IDC_HAND;
                 SetCursor(LoadCursorW(nullptr, c));

@@ -356,6 +356,60 @@ if (-not $Native) {
     Stop-Process $p -Force
     Start-Sleep -Milliseconds 500
 
+    # Ordnerbaum: Mausrad, Bildlaufleiste, waagerecht rollen, Breite der Seitenleiste ziehen
+    function Sig([int]$x, [int]$y, [int]$w, [int]$hh) {
+        $bmp = New-Object System.Drawing.Bitmap($w, $hh); $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.CopyFromScreen($x, $y, 0, 0, (New-Object System.Drawing.Size($w, $hh))); $g.Dispose()
+        $sb = New-Object System.Text.StringBuilder
+        for ($yy = 0; $yy -lt $hh; $yy += 3) { for ($xx = 0; $xx -lt $w; $xx += 3) { [void]$sb.Append($bmp.GetPixel($xx, $yy).ToArgb()) } }
+        $bmp.Dispose(); return $sb.ToString()
+    }
+    function Wheel([int]$n) {
+        $d = if ($n -lt 0) { [uint32]4294967176 } else { [uint32]120 }
+        for ($i = 0; $i -lt [Math]::Abs($n); $i++) { [W]::mouse_event(0x0800, 0, 0, $d, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120 }
+    }
+    $p = Start-Peek @("`"$Root`"", "`"--sheet-folder=$sub`"", '--size=1300x860')
+    $h = $p.MainWindowHandle
+    Start-Sleep -Seconds 2
+    $r = Frame $h
+    $tx = $r.Left + 10; $ty = $r.Top + 200; $tw = 200; $th = $r.Bottom - 170 - $ty
+    MouseTo ($r.Left + 120) ($r.Top + 420); Start-Sleep -Milliseconds 900
+    $s0 = Sig $tx $ty $tw $th
+    Wheel -3; Start-Sleep -Milliseconds 700
+    $s1 = Sig $tx $ty $tw $th
+    Check 'Mausrad rollt den Ordnerbaum' ($s0 -ne $s1)
+    Shot $h 'baum-rad' 0
+    # Bildlaufleiste: Klick oben in die Leiste, dann den Griff nach unten ziehen
+    $bx = $r.Left + 1 + 236 - 7
+    Click $bx ($r.Top + 175); Start-Sleep -Milliseconds 600
+    $s2 = Sig $tx $ty $tw $th
+    Check 'Klick in die Bildlaufleiste rollt den Baum' ($s2 -ne $s1)
+    MouseTo $bx ($r.Top + 178); [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    for ($i = 1; $i -le 10; $i++) { MouseTo $bx ($r.Top + 178 + 25 * $i) }
+    [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 600
+    $s3 = Sig $tx $ty $tw $th
+    Check 'Griff der Bildlaufleiste laesst sich ziehen' ($s3 -ne $s2)
+    # waagerecht: Umschalt + Mausrad
+    MouseTo ($r.Left + 120) ($r.Top + 420); Start-Sleep -Milliseconds 900
+    $s3 = Sig $tx $ty $tw $th
+    [W]::keybd_event(0x10, 0, 0, [UIntPtr]::Zero); Wheel -3; [W]::keybd_event(0x10, 0, 2, [UIntPtr]::Zero)
+    Start-Sleep -Milliseconds 700
+    $s4 = Sig $tx $ty $tw $th
+    Check 'Umschalt+Mausrad rollt den Baum waagerecht' ($s4 -ne $s3)
+    Shot $h 'baum-waagerecht' 0
+    # Breite: rechten Rand der Seitenleiste nach rechts ziehen
+    $ex = $r.Left + 1 + 236
+    MouseTo $ex ($r.Top + 600); Start-Sleep -Milliseconds 500
+    $s5 = Sig ($r.Left + 250) ($r.Top + 300) 120 200
+    [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    for ($i = 1; $i -le 10; $i++) { MouseTo ($ex + 15 * $i) ($r.Top + 600) }
+    [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 600
+    $s6 = Sig ($r.Left + 250) ($r.Top + 300) 120 200
+    Check 'Seitenleiste laesst sich breiter ziehen' ($s6 -ne $s5)
+    Shot $h 'baum-breiter' 0
+    Stop-Process $p -Force
+    Start-Sleep -Milliseconds 500
+
     # Anzahl der Elemente auf dem Ordner-Reiter: Kacheln in mehreren Groessen und die Wolke
     $many = Join-Path $Root 'viele-dateien'
     New-Item -ItemType Directory -Force -Path $many | Out-Null

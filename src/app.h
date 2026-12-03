@@ -45,6 +45,7 @@ enum class HitType {
     SheetCancel, SheetCreate, SheetOrient, SheetColsMinus, SheetColsPlus, SheetRowsMinus, SheetRowsPlus, SheetNames,
     SheetExts, SheetQuality, SheetPrev, SheetNext, SheetHeadline, SheetCheck, SheetCell, SheetStripCheck, SheetStrip,
     SheetSideToggle, SheetSelection, SheetTreeRow, SheetTreeChevron, SheetFolderStrip, SheetFolderCheck,
+    SheetTreeVBar, SheetTreeHBar, SheetSideSplit,
     BookmarkSheet,
     SaveSearch, DeleteSearch, InfoStripMeta,
     DupSearch, DupCancel, DupDelete, DupCheck, DupThumb, DupScrollbar, DupSlider, DupZoomIn, DupZoomOut,
@@ -299,13 +300,18 @@ private:
             int depth = 0;
             wchar_t glyph = 0;
             bool expanded = false, empty = false;
+            float labelW = -1;   // Breite des Namens (einmal gemessen)
         };
         std::vector<TreeNode> tree;
         std::wstring folder;                       // leer: Auswahl, sonst der angezeigte Ordner
         std::wstring marked;                       // zuletzt sichtbarer Ordner (dezent markiert)
         std::vector<FileEntry> folderItems;        // Bilder des angezeigten Ordners
         std::unordered_set<std::wstring> added;    // aus Ordnern hinzugefuegt (Pfade klein geschrieben)
-        float treeScroll = 0;
+        float treeScroll = 0, treeScrollX = 0;
+        float treeContentW = 0, treeContentH = 0;  // Inhalt des Baums (fuer Rollbalken)
+        D2D1_RECT_F treeView{};                    // sichtbarer Bereich des Baums (ohne waagerechten Rollbalken)
+        int sideDrag = 0;                          // 1: senkrechter, 2: waagerechter Rollbalken, 3: Breite der Seitenleiste
+        float sideDragFrom = 0, sideDragVal = 0;
         bool revealMarked = false;                 // beim naechsten Zeichnen zum markierten Ordner rollen
         D2D1_RECT_F treeRc{};
         int pressFolder = -1;                      // gedruecktes Bild im Ordnerstreifen
@@ -328,7 +334,7 @@ private:
     void SheetDoubleClick(float x, float y);
     bool SheetKey(WPARAM vk);
     void SheetChar(wchar_t c);
-    void SheetWheel(float x, float y, int delta);
+    void SheetWheel(float x, float y, int delta, bool horizontal = false);
     void SheetCreatePdf();
     void SheetDone();
     std::vector<int> SheetOnItems() const;   // angehakte Bilder (Indizes in items)

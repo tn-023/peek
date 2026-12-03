@@ -3608,39 +3608,60 @@ void App::PaintSheet(ID2D1DeviceContext* dc) {
         }
         DrawText(dc, T(L"Ordner"), D2D1::RectF(20, y, sw - 12, y + 24), r_.Text(11.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD), t.text3);
         y += 28;
-        const float rowH = 30, indent = 16;
+        const float rowH = 30, indent = 16, barW = 12;
         D2D1_RECT_F tree = D2D1::RectF(0, y, sw, H_ - 8);
         s.treeRc = tree;
-        float viewH = tree.bottom - tree.top;
+        // Inhalt: Hoehe aus der Zeilenzahl, Breite aus Einrueckung und Namen (einmal gemessen)
+        float contentW = 0;
+        for (auto& n : s.tree) {
+            if (n.labelW < 0) n.labelW = r_.MeasureText(n.label, rf);
+            contentW = std::max(contentW, 8 + 4 + n.depth * indent + 50 + n.labelW + 16);
+        }
         float totalH = static_cast<float>(s.tree.size()) * rowH;
+        // waagerechter Rollbalken nur, wenn der Baum breiter ist als die Seitenleiste
+        D2D1_RECT_F view = tree;
+        view.right = sw - barW;    // Platz fuer den senkrechten Rollbalken
+        const bool hBar = contentW > view.right - view.left + 1;
+        if (hBar) view.bottom -= barW;
+        float viewH = view.bottom - view.top, viewW = view.right - view.left;
+        s.treeView = view;
+        s.treeContentW = contentW + 8;
+        s.treeContentH = totalH;
         if (s.revealMarked) {
             s.revealMarked = false;
             for (size_t i = 0; i < s.tree.size(); ++i)
                 if (_wcsicmp(s.tree[i].path.c_str(), s.marked.c_str()) == 0) {
                     float top = static_cast<float>(i) * rowH;
                     if (top < s.treeScroll || top + rowH > s.treeScroll + viewH) s.treeScroll = top - viewH / 2 + rowH / 2;
+                    // waagerecht: die Einrueckung des Ordners sichtbar machen
+                    float x0 = s.tree[i].depth * indent;
+                    if (x0 < s.treeScrollX || x0 + 120 > s.treeScrollX + viewW) s.treeScrollX = std::max(0.0f, x0 - 24);
                     break;
                 }
         }
         s.treeScroll = std::clamp(s.treeScroll, 0.0f, std::max(0.0f, totalH - viewH));
-        dc->PushAxisAlignedClip(tree, D2D1_ANTIALIAS_MODE_ALIASED);
+        s.treeScrollX = std::clamp(s.treeScrollX, 0.0f, std::max(0.0f, s.treeContentW - viewW));
+        const float sx0 = s.treeScrollX;
+        dc->PushAxisAlignedClip(view, D2D1_ANTIALIAS_MODE_ALIASED);
         int first = std::max(0, static_cast<int>(s.treeScroll / rowH));
         for (int i = first; i < static_cast<int>(s.tree.size()); ++i) {
-            float ry = tree.top + i * rowH - s.treeScroll;
-            if (ry > tree.bottom) break;
+            float ry = view.top + i * rowH - s.treeScroll;
+            if (ry > view.bottom) break;
             const auto& n = s.tree[i];
-            D2D1_RECT_F rc = D2D1::RectF(8, ry, sw - 8, ry + rowH);
-            D2D1_RECT_F hitRc = D2D1::RectF(rc.left, std::max(rc.top, tree.top), rc.right, std::min(rc.bottom, tree.bottom));
+            // Zeilenhintergrund ueber die sichtbare Breite, Inhalt waagerecht verschoben
+            D2D1_RECT_F rc = D2D1::RectF(8, ry, view.right - 4, ry + rowH);
+            D2D1_RECT_F hitRc = D2D1::RectF(rc.left, std::max(rc.top, view.top), rc.right, std::min(rc.bottom, view.bottom));
             int idx = static_cast<int>(hits_.size());
             hits_.push_back({hitRc, HitType::SheetTreeRow, i});
             bool active = !s.folder.empty() && _wcsicmp(s.folder.c_str(), n.path.c_str()) == 0;
             bool marked = s.folder.empty() && _wcsicmp(s.marked.c_str(), n.path.c_str()) == 0;
             rowBg(rc, idx, active, marked);
-            float x = rc.left + 4 + n.depth * indent;
-            if (!n.empty) {
+            float x = 8 + 4 + n.depth * indent - sx0;
+            if (!n.empty && x + 20 > view.left) {
                 D2D1_RECT_F cr = D2D1::RectF(x, rc.top + 3, x + 20, rc.bottom - 3);
                 int cIdx = static_cast<int>(hits_.size());
-                hits_.push_back({D2D1::RectF(cr.left, std::max(cr.top, tree.top), cr.right, std::min(cr.bottom, tree.bottom)),
+                hits_.push_back({D2D1::RectF(std::max(cr.left, view.left), std::max(cr.top, view.top), std::min(cr.right, view.right),
+                                             std::min(cr.bottom, view.bottom)),
                                  HitType::SheetTreeChevron, i});
                 if (float ha_ = Hov(cIdx); ha_ > 0) FillRound(dc, cr, 4, WithAlpha(t.hover, t.hover.a * ha_));
                 wchar_t gc[2] = {static_cast<wchar_t>(n.expanded ? 0xE70D : 0xE76C), 0};
@@ -3648,16 +3669,36 @@ void App::PaintSheet(ID2D1DeviceContext* dc) {
             }
             wchar_t gf[2] = {n.glyph ? n.glyph : static_cast<wchar_t>(0xE8B7), 0};
             DrawText(dc, gf, D2D1::RectF(x + 22, rc.top, x + 44, rc.bottom), r_.Icon(13), t.text2);
-            float lx2 = x + 50, maxW = std::max(0.0f, rc.right - 8 - lx2);
-            std::wstring label = EndEllipsis(n.label, maxW, [&](const std::wstring& z) { return r_.MeasureText(z, rf); });
-            DrawText(dc, label, D2D1::RectF(lx2, rc.top, rc.right - 4, rc.bottom), rf, t.text);
+            DrawText(dc, n.label, D2D1::RectF(x + 50, rc.top, x + 50 + n.labelW + 8, rc.bottom), rf, t.text);
         }
         dc->PopAxisAlignedClip();
-        // Rollbalken, wenn der Baum nicht ganz passt
-        if (totalH > viewH + 1) {
-            float bh = std::max(24.0f, viewH * viewH / totalH);
-            float by = tree.top + (viewH - bh) * (s.treeScroll / (totalH - viewH));
-            FillRound(dc, D2D1::RectF(sw - 6, by, sw - 3, by + bh), 1.5f, WithAlpha(t.text3, 0.6f));
+        // Rollbalken (anfassbar): duenn, beim Zeigen oder Ziehen breiter
+        auto bar = [&](bool vert) {
+            float vlen = vert ? viewH : viewW, total = vert ? totalH : s.treeContentW;
+            if (total <= vlen + 1) return;
+            float pos = vert ? s.treeScroll : s.treeScrollX;
+            float thumb = std::max(24.0f, vlen * vlen / total);
+            float t0 = (vert ? view.top : view.left) + (vlen - thumb) * pos / (total - vlen);
+            D2D1_RECT_F zone = vert ? D2D1::RectF(sw - barW, view.top, sw - 1, view.bottom)
+                                    : D2D1::RectF(view.left, view.bottom, view.right, view.bottom + barW);
+            int idx = static_cast<int>(hits_.size());
+            hits_.push_back({zone, vert ? HitType::SheetTreeVBar : HitType::SheetTreeHBar, 0});
+            bool active = s.sideDrag == (vert ? 1 : 2);
+            float k = active ? 1.0f : Hov(idx);
+            float th = 3 + 3 * k;   // 3 -> 6 DIP
+            D2D1_RECT_F r = vert ? D2D1::RectF(zone.right - 3 - th, t0, zone.right - 3, t0 + thumb)
+                                 : D2D1::RectF(t0, zone.bottom - 3 - th, t0 + thumb, zone.bottom - 3);
+            FillRound(dc, r, th / 2, WithAlpha(t.text3, 0.6f + 0.3f * k));
+        };
+        bar(true);
+        bar(false);
+        // Breite der Seitenleiste: am rechten Rand ziehen
+        {
+            D2D1_RECT_F split = D2D1::RectF(sw - 3, toolH, sw + 4, H_);
+            int idx = static_cast<int>(hits_.size());
+            hits_.push_back({split, HitType::SheetSideSplit, 0});
+            float k = s.sideDrag == 3 ? 1.0f : Hov(idx);
+            if (k > 0) dc->FillRectangle(D2D1::RectF(sw - 1, toolH, sw + 1, H_), r_.Brush(WithAlpha(accent_, 0.8f * k)));
         }
     }
 

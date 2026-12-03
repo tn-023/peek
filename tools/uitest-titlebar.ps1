@@ -375,9 +375,13 @@ if (-not $Native) {
     $tx = $r.Left + 10; $ty = $r.Top + 200; $tw = 200; $th = $r.Bottom - 170 - $ty
     MouseTo ($r.Left + 120) ($r.Top + 420); Start-Sleep -Milliseconds 900
     $s0 = Sig $tx $ty $tw $th
-    Wheel -3; Start-Sleep -Milliseconds 700
+    Wheel 3; Start-Sleep -Milliseconds 700
     $s1 = Sig $tx $ty $tw $th
-    Check 'Mausrad rollt den Ordnerbaum' ($s0 -ne $s1)
+    Check 'Mausrad nach oben rollt den Ordnerbaum' ($s0 -ne $s1)
+    Wheel -2; Start-Sleep -Milliseconds 700
+    $s1b = Sig $tx $ty $tw $th
+    Check 'Mausrad nach unten rollt den Ordnerbaum' ($s1b -ne $s1)
+    $s1 = $s1b
     Shot $h 'baum-rad' 0
     # Bildlaufleiste: Klick oben in die Leiste, dann den Griff nach unten ziehen
     $bx = $r.Left + 1 + 236 - 7

@@ -372,10 +372,10 @@ if (-not $Native) {
         Shot $p.MainWindowHandle "ordner-anzahl-hell" 0
         Stop-Process $p -Force
     }
-    foreach ($z in '0.3', '0.15') {
-        $p = Start-Peek @("`"$Root`"", '--view=cloud', "--cloud-zoom=$z", '--size=1100x760')
-        Start-Sleep -Seconds 6
-        Shot $p.MainWindowHandle "ordner-anzahl-wolke-$z" 0
+    foreach ($sel in @(@($many, 'viele'), @($sub, 'kontakt'))) {
+        $p = Start-Peek @("`"$Root`"", '--view=cloud', "`"--cloud-select=$($sel[0])`"", '--size=1100x760')
+        Start-Sleep -Seconds 7
+        Shot $p.MainWindowHandle "ordner-anzahl-wolke-$($sel[1])" 0
         Stop-Process $p -Force
     }
 

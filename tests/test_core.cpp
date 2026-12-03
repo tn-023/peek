@@ -740,10 +740,18 @@ static void TestFolderTab() {
     for (uint32_t y = 15; y < 75; ++y)
         for (uint32_t x = 10; x < 90; ++x) set(x, y, 255);
     for (uint32_t x = 12; x < 92; ++x) set(x, 76, 60);
+    // Farben: Rueckwand dunkelgelb, ab y 19 die hellere Vorderseite
+    for (uint32_t y = 0; y < h; ++y)
+        for (uint32_t x = 0; x < w; ++x) {
+            uint8_t* p = &px[(y * w + x) * 4];
+            bool front = y >= 19;
+            p[0] = front ? 150 : 30; p[1] = front ? 220 : 180; p[2] = front ? 255 : 240;
+        }
     FolderTab t;
     CHECK(FindFolderTab(px.data(), w, h, t));
     CHECK(std::abs(t.left - 0.10f) < 0.001f && std::abs(t.top - 5.0f / 80) < 0.001f);
     CHECK(std::abs(t.right - 0.45f) < 0.001f && std::abs(t.bottom - 15.0f / 80) < 0.001f);
+    CHECK(std::abs(t.darkBottom - 19.0f / 80) < 0.001f);
     // ohne Reiter (Rechteck): nichts gefunden
     std::vector<uint8_t> box(w * h * 4, 0);
     for (uint32_t y = 10; y < 70; ++y)

@@ -1,6 +1,7 @@
 #include "core/foldertab.h"
 
 #include <algorithm>
+#include <cmath>
 #include <vector>
 
 namespace peek {
@@ -40,7 +41,19 @@ bool FindFolderTab(const uint8_t* bgra, uint32_t w, uint32_t h, FolderTab& out) 
     if (left < 0 || right <= left) return false;
     float tw = static_cast<float>(right - left + 1);
     if (tw < 0.15f * full || tw > 0.75f * full) return false;
+    // Rueckwand: in einer Spalte im Reiter abwaerts, bis die Farbe deutlich von der des Reiters abweicht
+    auto lum = [&](int x, int y) {
+        const uint8_t* p = bgra + (static_cast<size_t>(y) * w + x) * 4;
+        return 0.114f * p[0] + 0.587f * p[1] + 0.299f * p[2];
+    };
+    int col = left + static_cast<int>(tw * 0.3f);
+    float ref = lum(col, (minY + bottom) / 2);
+    int dark = bottom;
+    while (dark <= maxY && bgra[(static_cast<size_t>(dark) * w + col) * 4 + 3] >= kSolid && std::abs(lum(col, dark) - ref) < 18.0f)
+        ++dark;
+    if (dark > maxY || dark - bottom > 2 * tabH) dark = bottom;   // keine Vorderseite gefunden: nur der Reiter
     out.left = static_cast<float>(left) / w;
+    out.darkBottom = static_cast<float>(dark) / h;
     out.top = static_cast<float>(minY) / h;
     out.right = static_cast<float>(right + 1) / w;
     out.bottom = static_cast<float>(bottom) / h;

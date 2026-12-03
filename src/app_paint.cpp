@@ -1423,20 +1423,22 @@ void App::DrawFolderCount(ID2D1DeviceContext* dc, const FileEntry& e, const D2D1
                                   icon.left + iw * folderTab_.right, icon.top + ih * folderTab_.bottom);
     float th = tab.bottom - tab.top;
     if (th < 10.0f) return;   // zu klein fuer lesbare Schrift
+    // senkrecht mittig auf dem dunkelgelben Bereich (Reiter und sichtbare Rueckwand bis zur Vorderseite)
+    float darkBottom = icon.top + ih * std::max(folderTab_.darkBottom, folderTab_.bottom);
     float pad = std::round(th * 0.5f);
     float maxW = tab.right - tab.left - pad * 1.5f;
     std::wstring text = FormatThousands(static_cast<uint64_t>(e.itemCount));
-    float size = std::round(th * 0.8f * 2) / 2;
-    IDWriteTextFormat* f = r_.Text(size, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+    float size = std::round(th * 0.95f * 2) / 2;
+    IDWriteTextFormat* f = r_.Text(size, DWRITE_FONT_WEIGHT_BOLD);
     if (r_.MeasureText(text, f) > maxW) {
         size = std::round(size * 0.85f * 2) / 2;
-        f = r_.Text(size, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+        f = r_.Text(size, DWRITE_FONT_WEIGHT_BOLD);
         if (r_.MeasureText(text, f) > maxW) text = L"999+";
         if (r_.MeasureText(text, f) > maxW) return;
     }
     // Ziffern sitzen in der Zeilenbox etwas unter der Mitte: um diesen Anteil der Schriftgroesse anheben
-    float cy = (tab.top + tab.bottom) / 2 - 0.025f * size;
-    DrawText(dc, text, D2D1::RectF(tab.left + pad, cy - size, tab.right, cy + size), f, D2D1::ColorF(0, 0, 0, 0.55f * opacity));
+    float cy = (tab.top + darkBottom) / 2 - 0.025f * size;
+    DrawText(dc, text, D2D1::RectF(tab.left + pad, cy - size, tab.right, cy + size), f, D2D1::ColorF(0, 0, 0, 0.78f * opacity));
 }
 
 // ---------------------------------------------------------------------------

@@ -11,7 +11,8 @@ namespace peek {
 
 struct MetaRequest {
     FileEntry entry;          // nur Basisfelder werden genutzt
-    bool cover = false;       // true: Ordner-Vorschaubild suchen
+    bool cover = false;       // true: Ordner-Vorschaubild suchen (und Elemente zaehlen)
+    bool countOnly = false;   // nur Elemente zaehlen (Uebersicht der Sammlungen)
     bool showHidden = false;
     uint32_t gen = 0;
 };
@@ -26,6 +27,8 @@ struct MetaResult {
     uint64_t coverSize = 0;
     int64_t coverMtime = 0;
     Kind coverKind = Kind::Other;
+    int32_t itemCount = -1;
+    bool countOnly = false;
 };
 
 class MetaService {

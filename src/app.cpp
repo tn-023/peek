@@ -1,5 +1,6 @@
 // App: Fenster, Navigation, Datenfluss, Filter und Sortierung
 #include "app.h"
+#include "jumplist.h"
 #include "activity.h"
 #include "sandbox.h"
 #include "core/textutil.h"
@@ -141,7 +142,7 @@ bool App::Init(HINSTANCE inst, int show) {
     // Startordner: Kommandozeile, zuletzt genutzt, Bilder, erstes Laufwerk
     std::wstring start, select;
     bool openSettings = false, openSheet = false, openAtlas = false;
-    std::wstring sheetFolder;   // nur zum Pruefen: Kontaktabzug mit diesem Ordner in der Seitenleiste
+    std::wstring sheetFolder, testCollection;   // nur zum Pruefen: Kontaktabzug mit diesem Ordner in der Seitenleiste
     int argc = 0;
     if (LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc)) {
         // Optionen: --view=grid|list  --info  --tile=N  --size=BxH  --viewer=<Datei> [--crop]  --settings
@@ -161,6 +162,7 @@ bool App::Init(HINSTANCE inst, int show) {
             if (a == L"--theme=dark" || a == L"--theme=light") { settings_.theme = a == L"--theme=dark" ? 2 : 1; ApplyTheme(); continue; }
             if (a == L"--group") { settings_.group = true; sortFromCli_ = true; continue; }
             if (a == L"--sheet") { openSheet = true; continue; }
+            if (!value(L"--test-collection=").empty()) { testCollection = value(L"--test-collection="); continue; }   // nur zum Pruefen
             if (!value(L"--sheet-folder=").empty()) { openSheet = true; sheetFolder = value(L"--sheet-folder="); continue; }
             if (a == L"--crop") { pendingCrop_ = true; continue; }
             if (a == L"--atlas") { openAtlas = true; continue; }
@@ -237,6 +239,7 @@ bool App::Init(HINSTANCE inst, int show) {
     }
     if (!start.empty()) Navigate(start, false, select);
     if (openSettings) OpenSettings();
+    if (!testCollection.empty()) AddCollection(testCollection);
     if (openSheet && !start.empty()) OpenContactSheet({start});   // nur fuer Dokumentation/Tests
     if (sheet_.open && !sheetFolder.empty()) {
         SheetBuildTree(sheetFolder);
@@ -697,6 +700,10 @@ LRESULT App::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     case WM_APP_DUP:
         OnDupMessage(wp);
+        return 0;
+    case WM_APP_JUMPLIST:
+        jumpPosted_ = false;
+        UpdateJumpList();
         return 0;
     case WM_APP_TESTACCENT: {
         UpdateWindow(hwnd_);
@@ -1170,10 +1177,11 @@ void App::RequestMeta(size_t from) {
     for (size_t i = from; i < entries_.size(); ++i) {
         const FileEntry& e = entries_[i];
         if (e.kind == Kind::Folder) {
-            if (covers) {
+            if (covers || collectionsView_) {   // Uebersicht der Sammlungen: nur die Elemente zaehlen
                 MetaRequest r;
                 r.entry.path = e.path;
                 r.cover = true;
+                r.countOnly = !covers;
                 r.showHidden = settings_.showHidden;
                 r.gen = gen_;
                 reqs.push_back(std::move(r));
@@ -1374,6 +1382,8 @@ void App::DrainThumbs(double budgetMs) {
         if (b.bmp) { bmpBytes_ -= b.bytes; b.bmp.Reset(); }
         if (res.key == viewCache_.path) viewCache_ = {};
         if (res.ok) {
+            // Ordnersymbol: Lage des Reiters aus den Pixeln (fuer die Anzahl der Elemente)
+            if (res.key == L"icon:\\folder") folderTabOk_ = FindFolderTab(res.px.data.data(), res.px.w, res.px.h, folderTab_);
             b.bmp = r_.CreateBitmap(res.px);
             b.srcW = res.px.srcW;
             b.srcH = res.px.srcH;
@@ -1403,6 +1413,11 @@ void App::OnMetaResults() {
         if (it == byPath_.end()) continue;
         FileEntry& e = entries_[it->second];
         if (r.cover) {
+            if (r.itemCount >= 0 && r.itemCount != e.itemCount) {
+                e.itemCount = r.itemCount;
+                changed = true;
+            }
+            if (r.countOnly) continue;
             e.coverChecked = true;
             if (r.ok) {
                 e.coverPath = r.coverPath;
@@ -2260,10 +2275,32 @@ void App::AddCollection(const std::wstring& raw) {
     for (auto& c : settings_.collections)
         if (_wcsicmp(c.c_str(), p.c_str()) == 0) { SetStatus(T(L"Ist bereits eine Sammlung.")); return; }
     settings_.collections.push_back(p);
+    // neu angelegt: darf wieder in die Sprungliste, auch wenn sie dort einmal entfernt wurde
+    auto& jh = settings_.jumpHidden;
+    jh.erase(std::remove_if(jh.begin(), jh.end(), [&](const std::wstring& x) { return _wcsicmp(x.c_str(), p.c_str()) == 0; }),
+             jh.end());
     settings_.Save();
     indexer_.SetRoots(settings_.collections, settings_.showHidden);
     BuildSidebar();
     SetStatus(TF(L"Sammlung hinzugefügt: {0} – wird im Hintergrund indexiert.", {p}));
+}
+
+void App::UpdateJumpList() {
+    std::vector<std::pair<std::wstring, std::wstring>> folders;
+    for (auto& c : settings_.collections) {
+        std::wstring n = FileNameOf(c);
+        folders.push_back({n.empty() ? c : n, c});
+    }
+    std::vector<std::wstring> removed = WriteJumpList(T(L"Sammlungen"), folders, settings_.jumpHidden);
+    jumpWritten_ = settings_.collections;
+    jumpDone_ = true;
+    bool changed = false;
+    for (auto& r : removed) {
+        bool known = false;
+        for (auto& h : settings_.jumpHidden) known = known || _wcsicmp(h.c_str(), r.c_str()) == 0;
+        if (!known) { settings_.jumpHidden.push_back(r); changed = true; }
+    }
+    if (changed) settings_.Save();
 }
 
 void App::RemoveCollection(const std::wstring& p) {
@@ -2326,6 +2363,11 @@ void App::BuildSidebar() {
     for (auto& c : settings_.collections) {
         std::wstring n = FileNameOf(c);
         sidebar_.push_back({SidebarItem::Collection, n.empty() ? c : n, c, 0xE8B7});
+    }
+    // Sprungliste der Taskleiste: Sammlungen (nach dem Zeichnen, nur bei Aenderungen)
+    if ((!jumpDone_ || settings_.collections != jumpWritten_) && !jumpPosted_ && hwnd_) {
+        jumpPosted_ = true;
+        PostMessageW(hwnd_, WM_APP_JUMPLIST, 0, 0);
     }
     for (size_t i = 0; i < settings_.searches.size(); ++i)   // gespeicherte Suchen: unter den Sammlungen
         sidebar_.push_back({SidebarItem::SavedSearch, settings_.searches[i].name, L"", 0xE721, static_cast<int>(i)});

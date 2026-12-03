@@ -48,6 +48,7 @@ struct FileEntry {
     uint64_t coverSize = 0;
     int64_t coverMtime = 0;
     Kind coverKind = Kind::Other;
+    int32_t itemCount = -1;        // Ordner: Elemente direkt darin (-1 = noch nicht gezaehlt)
 
     int64_t Time() const { return taken ? taken : (nameDate ? nameDate : mtime); }
     bool IsMedia() const { return kind == Kind::Image || kind == Kind::Video; }

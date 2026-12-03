@@ -39,6 +39,7 @@ struct Settings {
     int viewerSmall = 0;         // kleine Bilder im Betrachter: 0 = 100 %, 1 = eingepasst (vergroessert)
     std::vector<std::wstring> collections;
     std::vector<std::wstring> bookmarks;       // Merkliste
+    std::vector<std::wstring> jumpHidden;      // Sammlungen, die aus der Sprungliste entfernt wurden
     // Sortierung je Ordner (Schluessel: Pfad in Kleinbuchstaben bzw. "::collections"/"::bookmarks"),
     // Wert: Sortierschluessel | 16 absteigend | 32 gruppiert. Fehlt ein Ordner: Name aufsteigend, nicht gruppiert.
     std::vector<std::pair<std::wstring, int>> folderSort;   // zuletzt geaenderte am Ende, hoechstens 2000

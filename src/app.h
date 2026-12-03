@@ -1,6 +1,7 @@
 #pragma once
 // Hauptfenster von peek: Zustand, Navigation, Filter, Darstellung und Eingabe.
 #include "core/textedit.h"
+#include "core/foldertab.h"
 #include "core/lang.h"
 #include "core/patterns.h"
 #include "db.h"
@@ -186,6 +187,10 @@ private:
     void SortVisible();
     void UpdateFacets();
     void EnsureThumb(const FileEntry& e, int prio, uint64_t frame);
+    // Anzahl der Elemente auf dem Reiter des Ordnersymbols (icon: gezeichnete Flaeche des Symbols)
+    void DrawFolderCount(ID2D1DeviceContext* dc, const FileEntry& e, const D2D1_RECT_F& icon, float opacity = 1.0f);
+    FolderTab folderTab_;
+    bool folderTabOk_ = false;
     void EnsureIcon(const FileEntry& e, int prio);
     std::wstring IconKey(const FileEntry& e) const;
     void TrimCaches();
@@ -201,6 +206,9 @@ private:
     void AddCollection(const std::wstring& path);
     void RemoveCollection(const std::wstring& path);
     void BuildSidebar();
+    void UpdateJumpList();
+    std::vector<std::wstring> jumpWritten_;   // zuletzt in die Sprungliste geschriebene Sammlungen
+    bool jumpPosted_ = false, jumpDone_ = false;
     void UpdateTitle();
     std::vector<std::wstring> SelectedPaths() const;
     void DeleteSelection();
@@ -1150,6 +1158,7 @@ constexpr UINT WM_APP_SHEET = WM_APP + 21;   // Fortschritt/Ende der PDF-Erstell
 constexpr UINT WM_APP_ATLAS = WM_APP + 22;   // Fortschritt/Ende der Kacheltextur
 constexpr UINT WM_APP_RENAME = WM_APP + 23;  // Umbenennen beendet (wParam 1 = uebernehmen)
 constexpr UINT WM_APP_DUP = WM_APP + 24;     // Duplikatsuche: Fortschritt (0) bzw. Ergebnis (1)
+constexpr UINT WM_APP_JUMPLIST = WM_APP + 27;   // Sprungliste der Taskleiste neu schreiben (Sammlungen)
 constexpr UINT WM_APP_TESTACCENT = WM_APP + 26; // Pruefung: Auswahl der Akzentfarbe (0) bzw. eigene Farbe (1) oeffnen
 constexpr UINT WM_APP_ZOOMOPEN = WM_APP + 25; // Betrachter oeffnen, nachdem die Ansicht festgehalten wurde (wParam = Position)
 

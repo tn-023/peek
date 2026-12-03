@@ -1414,6 +1414,31 @@ void App::PaintSearchHistory(ID2D1DeviceContext* dc) {
     DrawText(dc, T(L"Alle l\u00f6schen"), D2D1::RectF(all.left + 34, all.top, all.right, all.bottom), f, accent_);
 }
 
+// Anzahl der Elemente eines Ordners: dezent, linksbuendig und senkrecht mittig auf dem Reiter des Symbols.
+// Die Lage des Reiters stammt aus den Pixeln des Windows-Ordnersymbols (FindFolderTab).
+void App::DrawFolderCount(ID2D1DeviceContext* dc, const FileEntry& e, const D2D1_RECT_F& icon, float opacity) {
+    if (!folderTabOk_ || e.kind != Kind::Folder || e.itemCount < 0 || opacity <= 0.01f) return;
+    float iw = icon.right - icon.left, ih = icon.bottom - icon.top;
+    D2D1_RECT_F tab = D2D1::RectF(icon.left + iw * folderTab_.left, icon.top + ih * folderTab_.top,
+                                  icon.left + iw * folderTab_.right, icon.top + ih * folderTab_.bottom);
+    float th = tab.bottom - tab.top;
+    if (th < 8.0f) return;   // zu klein fuer lesbare Schrift
+    float pad = std::round(th * 0.5f);
+    float maxW = tab.right - tab.left - pad * 1.5f;
+    std::wstring text = FormatThousands(static_cast<uint64_t>(e.itemCount));
+    float size = std::round(th * 0.8f * 2) / 2;
+    IDWriteTextFormat* f = r_.Text(size, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+    if (r_.MeasureText(text, f) > maxW) {
+        size = std::round(size * 0.85f * 2) / 2;
+        f = r_.Text(size, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+        if (r_.MeasureText(text, f) > maxW) text = L"999+";
+        if (r_.MeasureText(text, f) > maxW) return;
+    }
+    // Ziffern sitzen in der Zeilenbox etwas unter der Mitte: um diesen Anteil der Schriftgroesse anheben
+    float cy = (tab.top + tab.bottom) / 2 - 0.065f * size;
+    DrawText(dc, text, D2D1::RectF(tab.left + pad, cy - size, tab.right, cy + size), f, D2D1::ColorF(0, 0, 0, 0.55f * opacity));
+}
+
 // ---------------------------------------------------------------------------
 // Seitenleiste (animiert, Texte umbrechend, Sammlungen verschiebbar)
 // ---------------------------------------------------------------------------
@@ -1716,6 +1741,7 @@ void App::PaintTile(ID2D1DeviceContext* dc, int pos, const D2D1_RECT_F& cell) {
     if (e.kind == Kind::Folder) {
         D2D1_RECT_F fr = drawIcon(e, box, 0.92f);
         shown = fr;
+        DrawFolderCount(dc, e, fr);
         if (tileS_ >= 96 && e.coverChecked && !e.coverPath.empty()) {
             Bmp& cb = bmps_[e.coverPath];
             cb.lastUse = frame_;

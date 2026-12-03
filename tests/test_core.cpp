@@ -10,6 +10,7 @@
 #include "core/heif.h"
 #include "core/phash.h"
 #include "core/textedit.h"
+#include "core/foldertab.h"
 #include "core/aimeta.h"
 #include "core/metastrip.h"
 
@@ -729,7 +730,29 @@ static void TestTextEdit() {
     CHECK(e.text == L"x ya");
 }
 
+static void TestFolderTab() {
+    // 100 x 80: Reiter x 10..44, y 5..14 (oben abgerundet), Rueckwand x 10..89 ab y 15, Schatten mit wenig Alpha
+    const uint32_t w = 100, h = 80;
+    std::vector<uint8_t> px(w * h * 4, 0);
+    auto set = [&](uint32_t x, uint32_t y, uint8_t a) { px[(y * w + x) * 4 + 3] = a; };
+    for (uint32_t y = 5; y < 15; ++y)
+        for (uint32_t x = (y == 5 ? 12u : 10u); x < (y == 5 ? 43u : 45u) + (y > 11 ? (y - 11) * 3 : 0); ++x) set(x, y, 255);
+    for (uint32_t y = 15; y < 75; ++y)
+        for (uint32_t x = 10; x < 90; ++x) set(x, y, 255);
+    for (uint32_t x = 12; x < 92; ++x) set(x, 76, 60);
+    FolderTab t;
+    CHECK(FindFolderTab(px.data(), w, h, t));
+    CHECK(std::abs(t.left - 0.10f) < 0.001f && std::abs(t.top - 5.0f / 80) < 0.001f);
+    CHECK(std::abs(t.right - 0.45f) < 0.001f && std::abs(t.bottom - 15.0f / 80) < 0.001f);
+    // ohne Reiter (Rechteck): nichts gefunden
+    std::vector<uint8_t> box(w * h * 4, 0);
+    for (uint32_t y = 10; y < 70; ++y)
+        for (uint32_t x = 10; x < 90; ++x) box[(y * w + x) * 4 + 3] = 255;
+    CHECK(!FindFolderTab(box.data(), w, h, t));
+}
+
 int main() {
+    TestFolderTab();
     TestPHash();
     TestTextEdit();
     TestAiMeta();

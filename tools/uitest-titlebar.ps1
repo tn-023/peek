@@ -355,7 +355,43 @@ if (-not $Native) {
     Shot $h 'kontakt-auswahl-danach' 0
     Stop-Process $p -Force
     Start-Sleep -Milliseconds 500
-    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $sub
+
+    # Anzahl der Elemente auf dem Ordner-Reiter: Kacheln in mehreren Groessen und die Wolke
+    $many = Join-Path $Root 'viele-dateien'
+    New-Item -ItemType Directory -Force -Path $many | Out-Null
+    for ($i = 0; $i -lt 1234; $i++) { [System.IO.File]::WriteAllBytes((Join-Path $many "datei$i.txt"), [byte[]]@()) }
+    foreach ($t in 96, 160, 256) {
+        $p = Start-Peek @("`"$Root`"", '--view=grid', "--tile=$t", '--size=1100x760')
+        Start-Sleep -Seconds 3
+        Shot $p.MainWindowHandle "ordner-anzahl-$t" 0
+        Stop-Process $p -Force
+    }
+    foreach ($theme in 'light') {
+        $p = Start-Peek @("`"$Root`"", '--view=grid', '--tile=192', '--size=1100x760') $theme
+        Start-Sleep -Seconds 3
+        Shot $p.MainWindowHandle "ordner-anzahl-hell" 0
+        Stop-Process $p -Force
+    }
+    $p = Start-Peek @("`"$Root`"", '--view=cloud', '--cloud-zoom=4', '--size=1100x760')
+    Start-Sleep -Seconds 5
+    Shot $p.MainWindowHandle 'ordner-anzahl-wolke' 0
+    Stop-Process $p -Force
+
+    # Sprungliste: Sammlung anlegen, dann muss sie in der Sprungliste der Taskleiste stehen
+    $p = Start-Peek @("`"$Root`"", "`"--test-collection=$sub`"", '--size=1000x680')
+    Start-Sleep -Seconds 3
+    $dir = Join-Path $env:APPDATA 'Microsoft\Windows\Recent\CustomDestinations'
+    $needle = [System.Text.Encoding]::Unicode.GetBytes($sub)
+    $found = $false
+    foreach ($f in (Get-ChildItem $dir -File -ErrorAction SilentlyContinue | Where-Object { $_.LastWriteTime -gt (Get-Date).AddMinutes(-2) })) {
+        $bytes = [System.IO.File]::ReadAllBytes($f.FullName)
+        $hex = [System.BitConverter]::ToString($bytes)
+        if ($hex.Contains([System.BitConverter]::ToString($needle))) { $found = $true; Log "  Sprungliste: $($f.Name)" }
+    }
+    Check 'Sammlung steht in der Sprungliste der Taskleiste' $found
+    Stop-Process $p -Force
+    Start-Sleep -Milliseconds 500
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $sub, $many
 }
 
 # Akzentfarbe: Auswahl und eigene Farbe (Bildschirmfotos, nur einmal)

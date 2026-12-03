@@ -192,6 +192,14 @@ void Settings::Load() {
         if (!p.empty() && IsLocalDrivePath(p)) collections.push_back(p);
     }
 
+    jumpHidden.clear();
+    int nj = ReadInt(L"JumpList", L"Count", 0);
+    for (int i = 0; i < nj && i < 256; ++i) {
+        std::wstring key = L"Hidden" + std::to_wstring(i);
+        std::wstring p = ReadStr(L"JumpList", key.c_str());
+        if (!p.empty()) jumpHidden.push_back(p);
+    }
+
     bookmarks.clear();
     int nb = ReadInt(L"Bookmarks", L"Count", 0);
     for (int i = 0; i < nb && i < 100000; ++i) {
@@ -293,6 +301,11 @@ void Settings::Save() const {
     }
     WriteStr(L"View", L"LastVersion", lastVersion);
 
+    WriteInt(L"JumpList", L"Count", static_cast<int>(jumpHidden.size()));
+    for (size_t i = 0; i < jumpHidden.size(); ++i) {
+        std::wstring key = L"Hidden" + std::to_wstring(i);
+        WriteStr(L"JumpList", key.c_str(), jumpHidden[i]);
+    }
     WriteInt(L"Collections", L"Count", static_cast<int>(collections.size()));
     for (size_t i = 0; i < collections.size(); ++i) {
         std::wstring key = L"Path" + std::to_wstring(i);

@@ -122,6 +122,8 @@ peek runs from a USB stick or any folder, writes nothing to the registry or syst
 
 **App icon and logo:** the designed "p" with a blue gradient from `assets/peek-icon.svg`, stored as `assets/peek.ico` (16–256 px, PNG entries) in the repository; it appears on the EXE in Explorer, in the title bar and taskbar and in Alt+Tab. "About peek" shows the logo with wordmark in a light and a dark variant (SVG as a program resource, drawn with Direct2D's SVG renderer). On the first start of a new build, peek refreshes the Windows icon cache for the EXE.
 
+**Jump list (since 1.9):** right-clicking peek in the taskbar shows the group "Collections" with all collections in sidebar order (folder icon, full path as tooltip); a click starts peek in that collection. Rewritten at start and whenever the collections change. Entries removed via "Remove from this list" stay out until the collection is added again. Since peek is portable, the jump list belongs to the location of the EXE.
+
 **Data storage**
 
 1. If a file `peek.portable` is next to the EXE and the folder is writable: data in `.\peek-data\`.
@@ -165,6 +167,7 @@ The GPU draws only what is visible, from textures already in graphics memory; th
 - **Non-indexed folders:** a short structure scan reads at most the first 500 entries, finds the first image/video and creates its thumbnail at low priority ("buffer" level); until then the empty icon appears.
 - **Freshness:** if the cover file is deleted or moved, or the sort order changes, peek automatically picks a new one.
 - **Rendering:** folder icon and thumbnail are drawn as two layers in the GPU atlas, the thumbnail fitted into the folder opening with its aspect ratio preserved; videos get a small play icon. peek writes nothing into the folder (no `desktop.ini`, no `folder.jpg`).
+- **Number of items (since 1.9):** on the tab of the folder icon (tiles and image cloud) a subtle dark number, left-aligned and vertically centered: all items directly in the folder (files and subfolders, hidden ones only with "Show hidden"), as in Explorer. The tab position is read from the pixels of the Windows folder icon (`core/foldertab`, with tests), so the number sits exactly in the tab at every size. Counted in the background in the same pass that looks for the folder thumbnail (local drives only); omitted when the tab is too small; "999+" when the number does not fit.
 
 **Prioritization**
 

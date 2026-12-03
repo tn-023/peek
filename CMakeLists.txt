@@ -36,6 +36,7 @@ add_library(peek_core STATIC
   src/core/aimeta.cpp
   src/core/metastrip.cpp
   src/core/textedit.cpp
+  src/core/foldertab.cpp
 )
 target_include_directories(peek_core PUBLIC src)
 target_compile_definitions(peek_core PUBLIC UNICODE _UNICODE NOMINMAX)
@@ -74,6 +75,7 @@ add_executable(peek WIN32
   src/timeline.cpp
   src/dup.cpp
   src/savedsearch.cpp
+  src/jumplist.cpp
   src/stripmeta.cpp
   src/anim.cpp
   src/accent.cpp

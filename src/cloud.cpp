@@ -947,11 +947,13 @@ void App::CloudDrawFace(ID2D1DeviceContext* dc, const CloudCard& k, const D2D1_R
             if (!ic.src) ic.src = ii->second.bmp;
             if (ic.bmp) {
                 dc->DrawBitmap(ic.bmp.Get(), ir, 1.0f, D2D1_INTERPOLATION_MODE_CUBIC);
+                DrawFolderCount(dc, *e, ir);
                 return;
             }
         }
     }
     dc->DrawBitmap(ii->second.bmp.Get(), ir, 1.0f, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC);
+    if (large) DrawFolderCount(dc, *e, ir);
 }
 
 // Angeforderte Symbolgroessen anlegen (vor dem Zeichnen der Wolke: dabei wechselt das Zeichenziel)

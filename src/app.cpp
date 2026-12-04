@@ -154,6 +154,12 @@ bool App::Init(HINSTANCE inst, int show) {
             };
             if (a == L"--info") { settings_.infoPanel = settings_.viewerInfo = true; infoAnim_ = 1.0f; continue; }
             if (a == L"--settings") { openSettings = true; continue; }
+            if (a == L"--test-filetypes") {   // nur zum Pruefen: Popup der Dateitypen, ohne die Windows-Einstellungen zu oeffnen
+                openSettings = true;
+                testNoSettingsApp_ = true;
+                PostMessageW(hwnd_, WM_APP_TESTFILETYPES, 0, 0);
+                continue;
+            }
             if (a == L"--test-accent" || a == L"--test-accent=picker") {   // nur zum Pruefen (Bildschirmfotos)
                 openSettings = true;
                 PostMessageW(hwnd_, WM_APP_TESTACCENT, a.size() > 13 ? 1 : 0, 0);
@@ -239,6 +245,7 @@ bool App::Init(HINSTANCE inst, int show) {
     }
     if (!start.empty()) Navigate(start, false, select);
     if (openSettings) OpenSettings();
+    PostMessageW(hwnd_, WM_APP_ASSOCCHECK, 0, 0);   // nach dem ersten Zeichnen
     if (!testCollection.empty()) AddCollection(testCollection);
     if (openSheet && !start.empty()) OpenContactSheet({start});   // nur fuer Dokumentation/Tests
     if (sheet_.open && !sheetFolder.empty()) {
@@ -714,6 +721,17 @@ LRESULT App::WndProc(UINT msg, WPARAM wp, LPARAM lp) {
         jumpPosted_ = false;
         UpdateJumpList();
         return 0;
+    case WM_APP_ASSOCCHECK:
+        CheckFileAssocPath();
+        return 0;
+    case WM_APP_TESTFILETYPES: {
+        UpdateWindow(hwnd_);
+        D2D1_RECT_F at = D2D1::RectF(40, 40, 300, 60);
+        for (auto& h : hits_)
+            if (h.type == HitType::SettingsFileTypes && h.rc.bottom < H_ - 300) { at = h.rc; break; }
+        ShowFileTypesPanel(at);
+        return 0;
+    }
     case WM_APP_TESTACCENT: {
         UpdateWindow(hwnd_);
         for (auto& h : hits_)
@@ -2947,6 +2965,7 @@ void App::RefreshSettingsInfo() {
 void App::OpenSettings() {
     if (viewer_.open) CloseViewer();
     settingsOpen_ = true;
+    assocGroups_ = -1;   // Anmeldung bei Windows neu lesen (kann sich ausserhalb geaendert haben)
     settingsPage_ = 0;
     settingsScroll_ = 0;
     searchFocus_ = false;

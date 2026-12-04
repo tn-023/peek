@@ -3117,6 +3117,28 @@ void App::PaintSettings(ID2D1DeviceContext* dc) {
         y = rc.bottom + 28;
     }
 
+    // --- Standard-App fuer Bilder: Dateitypen bei Windows anmelden (Popup mit Checkliste)
+    DrawText(dc, T(L"Standard-App für Bilder"), D2D1::RectF(x0, y, x1, y + 28), fh, t.text);
+    y += 34;
+    {
+        D2D1_RECT_F rc = D2D1::RectF(x0, y, x1, y + 56);
+        int idx = static_cast<int>(hits_.size());
+        hits_.push_back({rc, HitType::SettingsFileTypes, 0});
+        FillRound(dc, rc, 8, MixColor(t.chip, t.chipHover, Hov(idx)));
+        wchar_t gk[2] = {0xE7AC, 0};
+        DrawText(dc, gk, D2D1::RectF(x0 + 16, rc.top, x0 + 44, rc.bottom), r_.Icon(16), t.text);
+        int n = RegisteredTypeGroups();
+        std::wstring st = n == 0 ? std::wstring(T(L"Nicht angemeldet"))
+                                 : TF(L"{0} von {1} Dateitypen angemeldet", {std::to_wstring(n), std::to_wstring(FileTypeGroupCount())});
+        IDWriteTextFormat* sf = r_.Text(12.5f, DWRITE_FONT_WEIGHT_NORMAL, DWRITE_TEXT_ALIGNMENT_TRAILING);
+        float sw = r_.MeasureText(st, sf);
+        DrawText(dc, st, D2D1::RectF(x1 - 50 - sw - 4, rc.top, x1 - 50, rc.bottom), sf, t.text2);
+        DrawText(dc, T(L"Dateitypen bei Windows anmelden …"), D2D1::RectF(x0 + 56, rc.top, x1 - 60 - sw, rc.bottom), r_.Text(13), t.text);
+        wchar_t gc[2] = {0xE70D, 0};
+        DrawText(dc, gc, D2D1::RectF(x1 - 44, rc.top, x1 - 16, rc.bottom), r_.Icon(11), t.text2);
+        y = rc.bottom + 28;
+    }
+
     // --- Index
     DrawText(dc, L"Index", D2D1::RectF(x0, y, x1, y + 28), fh, t.text);
     y += 34;

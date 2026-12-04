@@ -18,6 +18,7 @@ struct Settings {
     // Bildbetrachter: Leiste oben und Infobereich an der Seite
     bool viewerBar = true, viewerInfo = false;
     int theme = 0;
+    std::wstring assocIgnore;    // Speicherort, fuer den nicht mehr nach der Anmeldung bei Windows gefragt wird
     int language = 0;            // 0 = wie Windows, 1 = Deutsch, 2 = Englisch
     // Kontaktabzug
     bool sheetLandscape = false, sheetNames = true, sheetExts = true, sheetSidebar = true;

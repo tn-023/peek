@@ -41,7 +41,7 @@ enum class HitType {
     ViewerClose, ViewerBack, ViewerMin, ViewerMax, ViewerPrev, ViewerNext, ViewerInfo, ViewerCrop, CropSave, CropCancel,
     ClearBookmarks, SearchHistItem, SearchHistDel, SearchHistClear, SearchParam,
     ViewCloud,
-    SettingsBack, SettingsOpenData, SettingsRescan, SettingsDeleteIndex, SettingsTheme, SettingsShortcuts, SettingsViewerSmall, SettingsLanguage, SettingsViewerFullscreen, SettingsSingleClick, SettingsCheckBoxes, SettingsAnimations, SettingsAccent, SelectAll, SlideshowStart, ViewerSlideshow, InfoGeo, SettingsGeoClick, TimelineGroup, TimelineScrub, ViewTimeline,
+    SettingsBack, SettingsOpenData, SettingsRescan, SettingsDeleteIndex, SettingsTheme, SettingsShortcuts, SettingsViewerSmall, SettingsLanguage, SettingsViewerFullscreen, SettingsSingleClick, SettingsCheckBoxes, SettingsAnimations, SettingsAccent, SettingsFileTypes, SelectAll, SlideshowStart, ViewerSlideshow, InfoGeo, SettingsGeoClick, TimelineGroup, TimelineScrub, ViewTimeline,
     SheetCancel, SheetCreate, SheetOrient, SheetColsMinus, SheetColsPlus, SheetRowsMinus, SheetRowsPlus, SheetNames,
     SheetExts, SheetQuality, SheetPrev, SheetNext, SheetHeadline, SheetCheck, SheetCell, SheetStripCheck, SheetStrip,
     SheetSideToggle, SheetSelection, SheetTreeRow, SheetTreeChevron, SheetFolderStrip, SheetFolderCheck,
@@ -1039,6 +1039,14 @@ private:
     void ShowAnimationsMenu(const D2D1_RECT_F& rc);
     // Akzentfarbe (accent.cpp): Auswahl aus den Farben von Windows, zuletzt verwendete, eigene Farbe
     friend class AccentPanel;
+    friend class FileTypesPanel;
+    // Standard-App fuer Bilder: Dateitypen bei Windows anmelden (filetypes.cpp, fileassoc.cpp)
+    void ShowFileTypesPanel(const D2D1_RECT_F& rc);
+    void CheckFileAssocPath();
+    int RegisteredTypeGroups();
+    static int FileTypeGroupCount();
+    int assocGroups_ = -1;          // angemeldete Gruppen (-1: neu lesen)
+    bool testNoSettingsApp_ = false;   // Pruefung: Windows-Einstellungen nicht oeffnen
     friend class ColorPickerPanel;
     D2D1_COLOR_F accentBase_{};            // gewaehlte Farbe ohne Anpassung (Farbfeld in den Einstellungen)
     void ApplyAccent();                    // accent_ aus Einstellung bzw. Windows
@@ -1164,6 +1172,8 @@ constexpr UINT WM_APP_SHEET = WM_APP + 21;   // Fortschritt/Ende der PDF-Erstell
 constexpr UINT WM_APP_ATLAS = WM_APP + 22;   // Fortschritt/Ende der Kacheltextur
 constexpr UINT WM_APP_RENAME = WM_APP + 23;  // Umbenennen beendet (wParam 1 = uebernehmen)
 constexpr UINT WM_APP_DUP = WM_APP + 24;     // Duplikatsuche: Fortschritt (0) bzw. Ergebnis (1)
+constexpr UINT WM_APP_ASSOCCHECK = WM_APP + 28;   // Start: Anmeldung bei Windows fuer anderen Speicherort?
+constexpr UINT WM_APP_TESTFILETYPES = WM_APP + 29;   // Pruefung: Popup der Dateitypen oeffnen
 constexpr UINT WM_APP_JUMPLIST = WM_APP + 27;   // Sprungliste der Taskleiste neu schreiben (Sammlungen)
 constexpr UINT WM_APP_TESTACCENT = WM_APP + 26; // Pruefung: Auswahl der Akzentfarbe (0) bzw. eigene Farbe (1) oeffnen
 constexpr UINT WM_APP_ZOOMOPEN = WM_APP + 25; // Betrachter oeffnen, nachdem die Ansicht festgehalten wurde (wParam = Position)

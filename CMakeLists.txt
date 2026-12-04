@@ -77,6 +77,8 @@ add_executable(peek WIN32
   src/dup.cpp
   src/savedsearch.cpp
   src/jumplist.cpp
+  src/fileassoc.cpp
+  src/filetypes.cpp
   src/stripmeta.cpp
   src/anim.cpp
   src/accent.cpp

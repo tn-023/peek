@@ -454,6 +454,61 @@ if (-not $Native) {
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $sub, $many
 }
 
+# Standard-App: Dateitypen per Popup bei Windows anmelden, verschobene EXE, wieder abmelden (nur einmal)
+if (-not $Native) {
+    $exeFull = (Resolve-Path $Exe).Path
+    $cls = 'HKCU:\Software\Classes'
+    function RegVal([string]$key, [string]$name) {
+        $it = Get-ItemProperty -Path $key -ErrorAction SilentlyContinue
+        if ($null -eq $it) { return $null }
+        if ($name -eq '') { return $it.'(default)' }
+        return $it.$name
+    }
+    # anmelden: JPEG und PNG anhaken (Pfeil runter, Leertaste), Eingabe
+    $p = Start-Peek @("`"$Root`"", '--test-filetypes', '--size=1100x800')
+    Start-Sleep -Seconds 2
+    Shot $p.MainWindowHandle 'dateitypen' 0
+    foreach ($k in '{DOWN}', ' ', '{DOWN}', ' ', '{ENTER}') { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 300 }
+    Start-Sleep -Seconds 1
+    Shot $p.MainWindowHandle 'dateitypen-angemeldet' 0
+    Stop-Process $p -Force
+    Start-Sleep -Milliseconds 500
+    $cmd = RegVal "$cls\peek.jpg\shell\open\command" ''
+    Log "  Befehl peek.jpg: $cmd"
+    Check 'JPEG angemeldet (Befehl zeigt auf diese peek.exe)' ($null -ne $cmd -and $cmd.Contains($exeFull))
+    Check 'alle JPEG-Endungen angemeldet' ((Test-Path "$cls\peek.jpeg") -and (Test-Path "$cls\peek.jpe") -and (Test-Path "$cls\peek.jfif"))
+    Check 'PNG angemeldet' (Test-Path "$cls\peek.png\shell\open\command")
+    Check 'GIF nicht angemeldet' (-not (Test-Path "$cls\peek.gif"))
+    Check 'Dateisymbol peek.exe,1 fuer JPEG' ((RegVal "$cls\peek.jpg\DefaultIcon" '') -like '*",1')
+    Check 'Typname JPEG-Bild' ((RegVal "$cls\peek.jpg" 'FriendlyTypeName') -eq 'JPEG-Bild')
+    Check 'peek in "Oeffnen mit" fuer .jpg' ($null -ne (RegVal "$cls\.jpg\OpenWithProgids" 'peek.jpg'))
+    Check 'peek unter Standard-Apps angemeldet' ((RegVal 'HKCU:\Software\RegisteredApplications' 'peek') -eq 'Software\peek\Capabilities')
+    Check 'Faehigkeiten nennen .png' ((RegVal 'HKCU:\Software\peek\Capabilities\FileAssociations' '.png') -eq 'peek.png')
+    Check 'Dateisymbol bei Applications\peek.exe' (Test-Path "$cls\Applications\peek.exe\DefaultIcon")
+    # verschobene EXE: anderer Pfad in der Anmeldung -> beim Start fragen, Ja aktualisiert
+    Set-ItemProperty -Path 'HKCU:\Software\peek' -Name 'ExePath' -Value 'C:\Alt\peek.exe'
+    $p = Start-Peek @("`"$Root`"", '--size=1100x800')
+    Start-Sleep -Seconds 3
+    Shot $p.MainWindowHandle 'dateitypen-verschoben' 0
+    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Seconds 1
+    Stop-Process $p -Force
+    Start-Sleep -Milliseconds 500
+    $ep = RegVal 'HKCU:\Software\peek' 'ExePath'
+    Log "  ExePath nach Rueckfrage: $ep"
+    Check 'Anmeldung nach Rueckfrage auf diesen Speicherort aktualisiert' ($ep -eq $exeFull)
+    # abmelden: beide Haken entfernen, Eingabe
+    $p = Start-Peek @("`"$Root`"", '--test-filetypes', '--size=1100x800')
+    Start-Sleep -Seconds 2
+    foreach ($k in '{DOWN}', ' ', '{DOWN}', ' ', '{ENTER}') { [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 300 }
+    Start-Sleep -Seconds 1
+    Stop-Process $p -Force
+    Start-Sleep -Milliseconds 500
+    Check 'abgemeldet: Dateitypen entfernt' (-not (Test-Path "$cls\peek.jpg") -and -not (Test-Path "$cls\peek.png"))
+    Check 'abgemeldet: nicht mehr in "Oeffnen mit"' ($null -eq (RegVal "$cls\.jpg\OpenWithProgids" 'peek.jpg'))
+    Check 'abgemeldet: nicht mehr unter Standard-Apps' ($null -eq (RegVal 'HKCU:\Software\RegisteredApplications' 'peek'))
+    Check 'abgemeldet: Software\peek entfernt' (-not (Test-Path 'HKCU:\Software\peek'))
+}
+
 # Akzentfarbe: Auswahl und eigene Farbe (Bildschirmfotos, nur einmal)
 if (-not $Native) {
     foreach ($m in @(@('--test-accent', 'akzent-auswahl'), @('--test-accent=picker', 'akzent-eigene'))) {

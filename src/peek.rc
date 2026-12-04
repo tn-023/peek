@@ -6,6 +6,9 @@
 // App-Symbol (Explorer, Taskleiste, Fenster)
 101 ICON "peek.ico"
 
+// Dateisymbol fuer Bilddateien (Index 1: "peek.exe,1"; erzeugt mit tools/make-file-icon.py)
+102 ICON "peek-file.ico"
+
 // Logo mit Schriftzug fuer "Ueber peek" (dunkles bzw. helles Farbschema)
 201 RCDATA "peek-about-dark.svg"
 202 RCDATA "peek-about-light.svg"

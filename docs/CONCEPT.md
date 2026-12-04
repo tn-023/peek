@@ -122,6 +122,8 @@ peek runs from a USB stick or any folder, writes nothing to the registry or syst
 
 **App icon and logo:** the designed "p" with a blue gradient from `assets/peek-icon.svg`, stored as `assets/peek.ico` (16–256 px, PNG entries) in the repository; it appears on the EXE in Explorer, in the title bar and taskbar and in Alt+Tab. "About peek" shows the logo with wordmark in a light and a dark variant (SVG as a program resource, drawn with Direct2D's SVG renderer). On the first start of a new build, peek refreshes the Windows icon cache for the EXE.
 
+**File icon:** peek.exe also contains a file icon for image files (icon index 1, `peek.exe,1`): a Windows 11 style sheet with a square picture (sky and mountains in the logo gradients, a yellow sun, the peek "P" cut out of the sky). Small sizes are drawn separately (16/20 px without the "P", 24-40 px with a larger "P"). Source: `tools/make-file-icon.py` (writes `assets/peek-file.svg` and `assets/peek-file.ico`).
+
 **Jump list (since 1.9):** right-clicking peek in the taskbar shows the group "Collections" with all collections in sidebar order (folder icon, full path as tooltip); a click starts peek in that collection. Rewritten at start and whenever the collections change. Entries removed via "Remove from this list" stay out until the collection is added again. Since peek is portable, the jump list belongs to the location of the EXE.
 
 **Data storage**

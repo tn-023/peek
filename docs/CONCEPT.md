@@ -1,6 +1,6 @@
 # peek – Technical concept
 
-> Status: 30 Nov 2026, version 1.8.1. Translated from the German original. Since 1.6 the interface is available in German and English; UI labels are quoted in German (the source language of the texts), with the English text where helpful.
+> Status: 4 Dec 2026, version 1.9.0. Translated from the German original. Since 1.6 the interface is available in German and English; UI labels are quoted in German (the source language of the texts), with the English text where helpful.
 
 ## Goals & requirements
 

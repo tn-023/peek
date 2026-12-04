@@ -174,6 +174,7 @@ Data is stored in `%LOCALAPPDATA%\peek`. With an empty file `peek.portable` next
 - **Contact sheet:** A4 portrait/landscape, freely chosen grid, reorder images by dragging, add images from other folders via the folder tree on the left. PDF with embedded font.
 - **Tile texture:** PNG sequence to a single PNG, pixel-exact. 8 and 16 bit, transparency preserved.
 - **Files:** rename, properties, open with, copy, paste, drag onto folders or into the open folder (also between peek windows), recycle bin.
+- **Default app:** in the settings, choose which image file types peek registers with Windows (current user only, no admin rights). They get their own file icon; you then pick peek as the default app in the Windows settings. Unregistering removes everything again.
 - **Drives:** local drives and mapped network drives (with a drive letter); online-only cloud files get no thumbnail.
 - **Sandbox:** decoders run in AppContainer processes. A crafted file can reach neither the network nor other files.
 - **Encrypted index:** paths and thumbnails are stored only in encrypted form, bound to the Windows account. Deleted files also disappear from the index.

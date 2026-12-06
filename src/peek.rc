@@ -27,11 +27,11 @@ BEGIN
         BLOCK "040704b0"
         BEGIN
             VALUE "FileDescription", "peek"
-            VALUE "FileVersion", "1.9.0"
+            VALUE "FileVersion", "1.9.1"
             VALUE "InternalName", "peek"
             VALUE "OriginalFilename", "peek.exe"
             VALUE "ProductName", "peek"
-            VALUE "ProductVersion", "1.9.0"
+            VALUE "ProductVersion", "1.9.1"
         END
     END
     BLOCK "VarFileInfo"

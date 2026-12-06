@@ -314,8 +314,23 @@ if (-not $Native) {
     $h = $p.MainWindowHandle
     $r = Frame $h
     MouseTo ($r.Left + 500) ($r.Top + 300)
+    Start-Sleep -Milliseconds 800
+    # Kopfzeile (Zurueck und Ueberschrift) muss beim Rollen stehen bleiben, der Inhalt darunter sich bewegen
+    function Px([int]$x, [int]$y, [int]$w, [int]$hh) {
+        $bmp = New-Object System.Drawing.Bitmap($w, $hh); $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.CopyFromScreen($x, $y, 0, 0, (New-Object System.Drawing.Size($w, $hh))); $g.Dispose()
+        $sb = New-Object System.Text.StringBuilder
+        for ($yy = 0; $yy -lt $hh; $yy += 2) { for ($xx = 0; $xx -lt $w; $xx += 2) { [void]$sb.Append($bmp.GetPixel($xx, $yy).ToArgb()) } }
+        $bmp.Dispose(); return $sb.ToString()
+    }
+    $head0 = Px ($r.Left + 10) ($r.Top + 40) 300 50
+    $body0 = Px ($r.Left + 60) ($r.Top + 200) 400 200
     for ($i = 0; $i -lt 6; $i++) { [W]::mouse_event(0x0800, 0, 0, [uint32]4294967176, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120 }
     Start-Sleep -Seconds 1
+    $head1 = Px ($r.Left + 10) ($r.Top + 40) 300 50
+    $body1 = Px ($r.Left + 60) ($r.Top + 200) 400 200
+    Check 'Einstellungen: Inhalt rollt' ($body0 -ne $body1)
+    Check 'Einstellungen: Zurueck und Ueberschrift bleiben stehen' ($head0 -eq $head1)
     Shot $h 'einstellungen-gerollt' 0
     Stop-Process $p -Force
 }

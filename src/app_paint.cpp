@@ -782,16 +782,33 @@ void App::Paint() {
             // Einstellungen scrollbar: verschoben zeichnen, Trefferflaechen entsprechend verschieben
             Theme tt = MakeTheme(dark_, backdrop_);
             dc->FillRectangle(D2D1::RectF(0, 0, W_, H_), r_.Brush(WithAlpha(tt.layer, backdrop_ ? 0.45f : 1.0f)));
+            // Kopfzeile (Zurueck und Ueberschrift) bleibt stehen; der Inhalt rollt darunter weg
+            const float headH = 62;
             size_t h0 = hits_.size();
+            dc->PushAxisAlignedClip(D2D1::RectF(0, headH, W_, H_), D2D1_ANTIALIAS_MODE_ALIASED);
             dc->SetTransform(D2D1::Matrix3x2F::Translation(0, -settingsScroll_) * Base());
             PaintSettings(dc);
             dc->SetTransform(Base());
+            dc->PopAxisAlignedClip();
             for (size_t i = h0; i < hits_.size(); ++i) {
-                hits_[i].rc.top -= settingsScroll_;
-                hits_[i].rc.bottom -= settingsScroll_;
+                D2D1_RECT_F& rc = hits_[i].rc;
+                rc.top = std::max(rc.top - settingsScroll_, headH);   // unter der Kopfzeile nicht anklickbar
+                rc.bottom -= settingsScroll_;
+                if (rc.bottom <= rc.top) rc = D2D1::RectF(0, 0, 0, 0);
+            }
+            {
+                D2D1_RECT_F back = D2D1::RectF(12, 12, 48, 48);
+                int bIdx = static_cast<int>(hits_.size());
+                hits_.push_back({back, HitType::SettingsBack, 0});
+                if (float ha_ = Hov(bIdx); ha_ > 0) FillRound(dc, back, 5, WithAlpha(tt.hover, tt.hover.a * ha_));
+                wchar_t gb[2] = {0xE72B, 0};
+                DrawText(dc, gb, back, r_.Icon(14), tt.text);
+                DrawText(dc, T(L"Einstellungen"), D2D1::RectF(60, 10, W_ - 20, 50), r_.Text(22, DWRITE_FONT_WEIGHT_SEMI_BOLD), tt.text);
+                if (settingsScroll_ > 0.5f)   // feine Linie, sobald Inhalt darunter verschwindet
+                    dc->FillRectangle(D2D1::RectF(0, headH - 1, W_, headH), r_.Brush(tt.stroke));
             }
             if (settingsContentH_ > H_) {
-                float trackTop = 4, trackH = H_ - 8;
+                float trackTop = 66, trackH = H_ - 70;
                 float thumbH = std::max(32.0f, trackH * H_ / settingsContentH_);
                 float maxS = settingsContentH_ - H_;
                 float ty = trackTop + (trackH - thumbH) * (maxS > 0 ? settingsScroll_ / maxS : 0);
@@ -3049,14 +3066,7 @@ void App::PaintViewer(ID2D1DeviceContext* dc) {
 void App::PaintSettings(ID2D1DeviceContext* dc) {
     Theme t = MakeTheme(dark_, backdrop_);
 
-    D2D1_RECT_F back = D2D1::RectF(12, 12, 48, 48);
-    int bIdx = static_cast<int>(hits_.size());
-    hits_.push_back({back, HitType::SettingsBack, 0});
-    if (float ha_ = Hov(bIdx); ha_ > 0) FillRound(dc, back, 5, WithAlpha(t.hover, t.hover.a * ha_));
-    wchar_t gb[2] = {0xE72B, 0};
-    DrawText(dc, gb, back, r_.Icon(14), t.text);
-    DrawText(dc, T(L"Einstellungen"), D2D1::RectF(60, 10, W_ - 20, 50), r_.Text(22, DWRITE_FONT_WEIGHT_SEMI_BOLD), t.text);
-
+    // Kopfzeile (Zurueck und Ueberschrift) zeichnet der Aufrufer fest oben, siehe Paint()
     float x0 = 60, x1 = std::min(W_ - 40, 60.0f + 760);
     float y = 72;
     IDWriteTextFormat* fl = r_.TextWrap(13);

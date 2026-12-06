@@ -295,8 +295,8 @@ void App::OnMouseMove(float x, float y, WPARAM keys) {
         return;
     }
     if (settingsScrollDrag_) {
-        const float trackTop = settingsPage_ == 1 ? 66.0f : 4.0f;
-        float trackH = settingsPage_ == 1 ? H_ - 70 : H_ - 8;
+        const float trackTop = 66.0f;   // Leiste beginnt unter der festen Kopfzeile
+        float trackH = H_ - 70;
         float thumbH = std::max(32.0f, trackH * H_ / std::max(1.0f, settingsContentH_));
         float maxS = std::max(0.0f, settingsContentH_ - H_);
         float rel = (y - settingsDragOffset_ - trackTop) / std::max(1.0f, trackH - thumbH);
@@ -494,10 +494,10 @@ void App::OnLButtonDown(float x, float y, WPARAM keys) {
     const Hit* h = HitAt(x, y);
     if (settingsOpen_) {
         // Bildlaufleiste am rechten Rand: Griff ziehen oder in die Leiste klicken
-        // (Seite "Tastenkombinationen": Leiste beginnt unter der Ueberschrift)
-        const float trackTop = settingsPage_ == 1 ? 66.0f : 4.0f;
+        // (die Leiste beginnt unter der festen Kopfzeile)
+        const float trackTop = 66.0f;   // Leiste beginnt unter der festen Kopfzeile
         if (settingsContentH_ > H_ && x > W_ - 16 && y >= trackTop) {
-            float trackH = settingsPage_ == 1 ? H_ - 70 : H_ - 8;
+            float trackH = H_ - 70;
             float thumbH = std::max(32.0f, trackH * H_ / settingsContentH_);
             float maxS = settingsContentH_ - H_;
             float ty = trackTop + (trackH - thumbH) * (maxS > 0 ? settingsScroll_ / maxS : 0);

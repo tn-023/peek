@@ -454,6 +454,58 @@ if (-not $Native) {
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $sub, $many
 }
 
+# Kleines Fenster: Seitenleiste und Infopanel rollen (Mausrad, Rollbalken) (nur einmal)
+if (-not $Native) {
+    function Sig2([int]$x, [int]$y, [int]$w, [int]$hh) {
+        $bmp = New-Object System.Drawing.Bitmap($w, $hh); $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.CopyFromScreen($x, $y, 0, 0, (New-Object System.Drawing.Size($w, $hh))); $g.Dispose()
+        $sb = New-Object System.Text.StringBuilder
+        for ($yy = 0; $yy -lt $hh; $yy += 3) { for ($xx = 0; $xx -lt $w; $xx += 3) { [void]$sb.Append($bmp.GetPixel($xx, $yy).ToArgb()) } }
+        $bmp.Dispose(); return $sb.ToString()
+    }
+    function Wheel2([int]$n) {
+        $d = if ($n -lt 0) { [uint32]4294967176 } else { [uint32]120 }
+        for ($i = 0; $i -lt [Math]::Abs($n); $i++) { [W]::mouse_event(0x0800, 0, 0, $d, [UIntPtr]::Zero); Start-Sleep -Milliseconds 120 }
+    }
+    $p = Start-Peek @("`"$Root`"", '--info', '--size=1000x460')
+    $h = $p.MainWindowHandle
+    Start-Sleep -Seconds 2
+    $r = Frame $h
+    # Seitenleiste: Mausrad
+    $sx = $r.Left + 6; $sy = $r.Top + 90; $sw = 200; $sh = $r.Bottom - 110 - $sy
+    MouseTo ($r.Left + 110) ($r.Top + 200); Start-Sleep -Milliseconds 900
+    $a0 = Sig2 $sx $sy $sw $sh
+    Wheel2 -3; Start-Sleep -Milliseconds 700
+    $a1 = Sig2 $sx $sy $sw $sh
+    Check 'Seitenleiste rollt mit dem Mausrad' ($a0 -ne $a1)
+    Shot $h 'seitenleiste-gerollt' 0
+    # Seitenleiste: Klick oben in den Rollbalken (springt nach oben), dann Griff nach unten ziehen
+    $bx = $r.Left + 1 + 225
+    Click $bx ($r.Top + 90); Start-Sleep -Milliseconds 600
+    $a2 = Sig2 $sx $sy $sw $sh
+    Check 'Klick in den Rollbalken der Seitenleiste' ($a2 -ne $a1)
+    MouseTo $bx ($r.Top + 96); [W]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero)
+    for ($i = 1; $i -le 8; $i++) { MouseTo $bx ($r.Top + 96 + 20 * $i) }
+    [W]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 600
+    $a3 = Sig2 $sx $sy $sw $sh
+    Check 'Griff der Seitenleiste laesst sich ziehen' ($a3 -ne $a2)
+    # Infopanel: erstes Element waehlen, dann rollen
+    Click ($r.Left + 1 + 232 + 90) ($r.Top + 32 + 52 + 44 + 70); Start-Sleep -Milliseconds 900
+    $ix = $r.Right - 290; $iy = $r.Top + 100; $iw = 260; $ih = $r.Bottom - 60 - $iy
+    MouseTo ($r.Right - 150) ($r.Top + 250); Start-Sleep -Milliseconds 900
+    $b0 = Sig2 $ix $iy $iw $ih
+    Wheel2 -3; Start-Sleep -Milliseconds 700
+    $b1 = Sig2 $ix $iy $iw $ih
+    Check 'Infopanel rollt mit dem Mausrad' ($b0 -ne $b1)
+    Shot $h 'infopanel-gerollt' 0
+    $ibx = $r.Right - 8
+    Click $ibx ($r.Top + 90); Start-Sleep -Milliseconds 600
+    $b2 = Sig2 $ix $iy $iw $ih
+    Check 'Klick in den Rollbalken des Infopanels' ($b2 -ne $b1)
+    Stop-Process $p -Force
+    Start-Sleep -Milliseconds 500
+}
+
 # Standard-App: Dateitypen per Popup bei Windows anmelden, verschobene EXE, wieder abmelden (nur einmal)
 if (-not $Native) {
     $exeFull = (Resolve-Path $Exe).Path

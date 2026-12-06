@@ -15,6 +15,7 @@
 #include "thumbs.h"
 #include "pdfsheet.h"
 #include "atlaswriter.h"
+#include <algorithm>
 #include <atomic>
 #include <mutex>
 #include <thread>
@@ -36,7 +37,7 @@ const wchar_t* LanguageName(int setting);   // 0 wie Windows, 1 Deutsch, 2 Engli
 
 enum class HitType {
     None, SidebarToggle, NavBack, NavForward, NavUp, Refresh, Crumb, CrumbChevron, Search, SearchClear,
-    Chip, Term, ResetFilters, SidebarItem, SidebarAdd, SettingsButton, InfoToggle, ZoomSlider,
+    Chip, Term, ResetFilters, SidebarItem, SidebarAdd, SettingsButton, SidebarScroll, InfoScroll, InfoToggle, ZoomSlider,
     ZoomIn, ZoomOut, ViewGrid, ViewList, SortButton, MoreFilters, ListHeader, ListResize,
     ViewerClose, ViewerBack, ViewerMin, ViewerMax, ViewerPrev, ViewerNext, ViewerInfo, ViewerCrop, CropSave, CropCancel,
     ClearBookmarks, SearchHistItem, SearchHistDel, SearchHistClear, SearchParam,
@@ -813,6 +814,22 @@ private:
     bool OnKeyDown(WPARAM vk);
     void OnChar(wchar_t c);
     const Hit* HitAt(float x, float y) const;
+    // Rollen in Seitenleiste und Infopanel, sobald der Inhalt nicht mehr hineinpasst (Mausrad, Rollbalken ziehen)
+    struct PanelScroll {
+        float pos = 0, content = 0;   // Rollposition und Hoehe des Inhalts (DIP)
+        D2D1_RECT_F area{};           // sichtbarer Bereich (leer: nicht gezeichnet)
+        bool drag = false;
+        float dragFrom = 0, dragVal = 0;
+        float View() const { return area.bottom - area.top; }
+        float Max() const { return std::max(0.0f, content - View()); }
+    };
+    PanelScroll sideScroll_, infoScroll_;
+    uint64_t infoScrollKey_ = 0;      // Auswahl, fuer die infoScroll_ gilt (neue Auswahl: wieder oben)
+    void PaintPanelScrollbar(ID2D1DeviceContext* dc, PanelScroll& s, HitType type, const D2D1_COLOR_F& color);
+    bool PanelWheel(PanelScroll& s, float x, float y, int delta);
+    bool PanelScrollDown(float x, float y);
+    bool PanelScrollMove(float y);
+    bool PanelScrollUp();
     int GridPosAt(float x, float y) const;
     void ShowChipMenu(ChipId id, const D2D1_RECT_F& rc);
     std::vector<MenuItem> ChipMenuItems(ChipId id, UINT base);        // Eintraege eines Filtermenues (ids base + Wert)

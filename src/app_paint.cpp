@@ -734,6 +734,7 @@ void App::Paint() {
     ++frame_;
     TrackHoverFades();   // vor dem Leeren: hits_ ist noch das vorige Bild
     hits_.clear();
+    sideScroll_.area = infoScroll_.area = D2D1::RectF(0, 0, 0, 0);   // nur, was dieses Bild zeichnet, rollt
     drawnThumbs_.clear();
     double paintStart = NowMs();
     // fertige Vorschaubilder hochladen: waehrend einer Animation nur wenige Millisekunden je Bild
@@ -1445,6 +1446,21 @@ void App::DrawFolderCount(ID2D1DeviceContext* dc, const FileEntry& e, const D2D1
 // Seitenleiste (animiert, Texte umbrechend, Sammlungen verschiebbar)
 // ---------------------------------------------------------------------------
 
+// Rollbalken am rechten Rand eines Bereichs: duenn, beim Zeigen oder Ziehen breiter; nur, wenn der Inhalt nicht passt
+void App::PaintPanelScrollbar(ID2D1DeviceContext* dc, PanelScroll& s, HitType type, const D2D1_COLOR_F& color) {
+    const float view = s.View();
+    if (s.area.right <= s.area.left || s.content <= view + 1) return;
+    float thumb = std::max(24.0f, view * view / s.content);
+    float t0 = s.area.top + (view - thumb) * s.pos / (s.content - view);
+    D2D1_RECT_F zone = D2D1::RectF(s.area.right - 12, s.area.top, s.area.right - 1, s.area.bottom);
+    int idx = static_cast<int>(hits_.size());
+    hits_.push_back({zone, type, 0});
+    float k = s.drag ? 1.0f : Hov(idx);
+    float th = 3 + 3 * k;   // 3 -> 6 DIP
+    D2D1_RECT_F r = D2D1::RectF(zone.right - 3 - th, t0 + 2, zone.right - 3, t0 + thumb - 2);
+    FillRound(dc, r, th / 2, WithAlpha(color, 0.55f + 0.35f * k));
+}
+
 void App::PaintSidebar(ID2D1DeviceContext* dc) {
     Theme t = MakeTheme(dark_, backdrop_);
     float sw = SidebarWidth();
@@ -1456,8 +1472,19 @@ void App::PaintSidebar(ID2D1DeviceContext* dc) {
         FillRound(dc, dr, 6, WithAlpha(accent_, 0.12f));
         dc->DrawRoundedRectangle(D2D1::RoundedRect(dr, 6, 6), r_.Brush(accent_), 1.5f);
     }
-    float y = topH_ + 6;
     float itemsBottom = bottom - 52;
+    // Eintraege rollen, wenn sie nicht hineinpassen; "Einstellungen" bleibt unten stehen
+    sideScroll_.area = D2D1::RectF(0, topH_, sw, itemsBottom);
+    sideScroll_.pos = std::clamp(sideScroll_.pos, 0.0f, sideScroll_.Max());
+    const float y0 = topH_ + 6 - sideScroll_.pos;
+    float y = y0;
+    // Trefferflaeche auf den sichtbaren Teil begrenzen (ausserhalb: leer, zaehlt aber fuer die Einfuegemarke)
+    auto visibleRc = [&](const D2D1_RECT_F& r) {
+        D2D1_RECT_F c = D2D1::RectF(r.left, std::max(r.top, topH_), r.right, std::min(r.bottom, itemsBottom));
+        if (c.bottom <= c.top) c = D2D1::RectF(r.left, r.top < topH_ ? topH_ : itemsBottom, r.left, r.top < topH_ ? topH_ : itemsBottom);
+        return c;
+    };
+    dc->PushAxisAlignedClip(D2D1::RectF(0, topH_, sw, itemsBottom), D2D1_ANTIALIAS_MODE_ALIASED);
     IDWriteTextFormat* fw = r_.TextWrap(13);
     IDWriteTextFormat* fh = r_.TextWrap(11.5f, DWRITE_FONT_WEIGHT_SEMI_BOLD);
     const float textX = ox + 48, textW = sidebarW_ - 48 - 16;
@@ -1467,7 +1494,7 @@ void App::PaintSidebar(ID2D1DeviceContext* dc) {
         float ih = std::max(34.0f, th + 16);
         D2D1_RECT_F ar = D2D1::RectF(ox + 8, y, ox + sidebarW_ - 8, y + ih);
         int aIdx = static_cast<int>(hits_.size());
-        hits_.push_back({ar, HitType::SidebarAdd, 0});
+        hits_.push_back({visibleRc(ar), HitType::SidebarAdd, 0});
         if (float ha_ = Hov(aIdx); ha_ > 0) FillRound(dc, ar, 5, WithAlpha(t.hover, t.hover.a * ha_));
         wchar_t ga[2] = {0xE710, 0};
         DrawText(dc, ga, D2D1::RectF(ar.left + 10, ar.top, ar.left + 34, ar.top + 34), r_.Icon(12), t.text2);
@@ -1476,7 +1503,7 @@ void App::PaintSidebar(ID2D1DeviceContext* dc) {
     };
 
     const int savedMatch = MatchingSavedSearch();   // angezeigte gespeicherte Suche hervorheben (statt des Ordners)
-    for (size_t i = 0; i < sidebar_.size() && y + 34 < itemsBottom; ++i) {
+    for (size_t i = 0; i < sidebar_.size(); ++i) {
         const SidebarItem& it = sidebar_[i];
         if (it.kind == SidebarItem::Header) {
             y += 6;
@@ -1488,7 +1515,7 @@ void App::PaintSidebar(ID2D1DeviceContext* dc) {
         float ih = std::max(34.0f, th + 16);
         D2D1_RECT_F rc = D2D1::RectF(ox + 8, y, ox + sidebarW_ - 8, y + ih);
         int idx = static_cast<int>(hits_.size());
-        hits_.push_back({rc, HitType::SidebarItem, static_cast<int>(i)});
+        hits_.push_back({visibleRc(rc), HitType::SidebarItem, static_cast<int>(i)});
         bool active = (it.kind == SidebarItem::SavedSearch && it.idx == savedMatch) ||
                       (it.kind == SidebarItem::AllCollections && collectionsView_ && savedMatch < 0) ||
                       (it.kind == SidebarItem::Bookmarks && bookmarksView_ && savedMatch < 0) ||
@@ -1515,6 +1542,13 @@ void App::PaintSidebar(ID2D1DeviceContext* dc) {
         if (lastCollection) addButton();
     }
 
+    // Hoehe des Inhalts fuer das Rollen; hat sie sich geaendert, die Position im naechsten Bild begrenzen
+    float content = y - y0 + 12;
+    if (content != sideScroll_.content) {
+        sideScroll_.content = content;
+        if (sideScroll_.pos > sideScroll_.Max()) InvalidateRect(hwnd_, nullptr, FALSE);
+    }
+
     // Einfuegemarke beim Verschieben einer Sammlung
     if (sideDragActive_ && sideInsert_ >= 0) {
         std::vector<D2D1_RECT_F> rects;
@@ -1526,6 +1560,11 @@ void App::PaintSidebar(ID2D1DeviceContext* dc) {
             FillRound(dc, line, 1, accent_);
         }
     }
+    dc->PopAxisAlignedClip();
+    PaintPanelScrollbar(dc, sideScroll_, HitType::SidebarScroll, t.text3);
+    // Trennlinie ueber "Einstellungen", wenn darueber gerollt wird
+    if (sideScroll_.Max() > 0)
+        dc->FillRectangle(D2D1::RectF(ox + 12, itemsBottom, ox + sidebarW_ - 12, itemsBottom + 1), r_.Brush(WithAlpha(t.text3, 0.35f)));
 
     // Einstellungen unten links
     D2D1_RECT_F gr = D2D1::RectF(ox + 8, bottom - 46, ox + sidebarW_ - 8, bottom - 10);
@@ -2312,12 +2351,18 @@ void App::PaintInfoPanel(ID2D1DeviceContext* dc, const D2D1_RECT_F& rc, const st
 
     float x0 = rc.right - 300 + 20, x1 = rc.right - 20;   // am rechten Rand verankert (gleitet herein)
     float w = x1 - x0;
-    float y = rc.top + 16;
     IDWriteTextFormat* fl = r_.TextWrap(11.5f);
     IDWriteTextFormat* fv = r_.TextWrap(13);
     // unten: "Metadaten entfernen" (ein Bild in einem Format, das sich verlustfrei bearbeiten laesst)
     const bool strip = sel.size() == 1 && CanStripMetadata(entries_[sel.front()]);
-    const float limit = rc.bottom - (strip ? 64.0f : 30.0f);
+    // Inhalt rollt, wenn er nicht hineinpasst (der Knopf unten bleibt stehen); neue Auswahl: wieder oben
+    uint64_t key = sel.size() * 0x9E3779B97F4A7C15ull ^ (sel.empty() ? 0 : (uint64_t(sel.front()) << 32 | sel.back()));
+    if (key != infoScrollKey_) { infoScrollKey_ = key; infoScroll_.pos = 0; }
+    const float contentBottom = rc.bottom - (strip ? 64.0f : 0.0f);
+    infoScroll_.area = D2D1::RectF(rc.left, rc.top, rc.right, contentBottom);
+    infoScroll_.pos = std::clamp(infoScroll_.pos, 0.0f, infoScroll_.Max());
+    const float y0 = rc.top + 16 - infoScroll_.pos;
+    float y = y0;
     if (strip) {
         IDWriteTextFormat* bf = r_.Text(13);
         std::wstring label = T(L"Metadaten entfernen");
@@ -2330,8 +2375,9 @@ void App::PaintInfoPanel(ID2D1DeviceContext* dc, const D2D1_RECT_F& rc, const st
         DrawText(dc, gd, D2D1::RectF(br.left + 12, br.top, br.left + 30, br.bottom), r_.Icon(12), t.text2);
         DrawText(dc, label, D2D1::RectF(br.left + 36, br.top, br.right - 8, br.bottom), bf, t.text);
     }
+    dc->PushAxisAlignedClip(infoScroll_.area, D2D1_ANTIALIAS_MODE_ALIASED);
     auto row = [&](const std::wstring& label, const std::wstring& value) {
-        if (value.empty() || y > limit) return;
+        if (value.empty()) return;
         y += r_.DrawWrapped(label, x0, y, w, fl, t.text3) + 2;
         y += r_.DrawWrapped(value, x0, y, w, fv, t.text) + 12;
     };
@@ -2371,14 +2417,16 @@ void App::PaintInfoPanel(ID2D1DeviceContext* dc, const D2D1_RECT_F& rc, const st
         row(T(L"Erstellt"), FormatDate(e.ctime));
         row(T(L"Kamera"), e.camera);
         PhotoDetailRows(e, row);
-        if (e.hasGeo && y <= limit) {
+        if (e.hasGeo) {
             // Aufnahmeort: wie ein Link (Klick kopiert die Koordinaten oder oeffnet OpenStreetMap, siehe Einstellungen)
             y += r_.DrawWrapped(T(L"Aufnahmeort"), x0, y, w, fl, t.text3) + 2;
             std::wstring gv = GeoText(e);
             float gw = r_.MeasureText(gv, r_.Text(13));
             D2D1_RECT_F gr = D2D1::RectF(x0 - 4, y - 2, std::min(x1, x0 + gw + 30), y + 20);
             int gi = static_cast<int>(hits_.size());
-            hits_.push_back({gr, HitType::InfoGeo, static_cast<int>(sel.front())});
+            D2D1_RECT_F gh = D2D1::RectF(gr.left, std::max(gr.top, rc.top), gr.right, std::min(gr.bottom, contentBottom));
+            if (gh.bottom > gh.top) hits_.push_back({gh, HitType::InfoGeo, static_cast<int>(sel.front())});
+            else hits_.push_back({D2D1::RectF(0, 0, 0, 0), HitType::InfoGeo, static_cast<int>(sel.front())});
             bool hot = hoverHit_ == gi;
             if (hot) FillRound(dc, gr, 4, t.hover);
             DrawText(dc, gv, D2D1::RectF(x0, y, x1, y + 18), r_.Text(13), accent_);
@@ -2418,6 +2466,13 @@ void App::PaintInfoPanel(ID2D1DeviceContext* dc, const D2D1_RECT_F& rc, const st
         row(T(L"Ansicht"), collectionsView_ ? std::wstring(T(L"Alle Sammlungen")) : path_);
         row(T(L"Elemente"), Thousands(visible_.size()));
     }
+    dc->PopAxisAlignedClip();
+    float content = y - y0 + 4;
+    if (content != infoScroll_.content) {
+        infoScroll_.content = content;
+        if (infoScroll_.pos > infoScroll_.Max()) InvalidateRect(hwnd_, nullptr, FALSE);
+    }
+    PaintPanelScrollbar(dc, infoScroll_, HitType::InfoScroll, t.text3);
     dc->PopAxisAlignedClip();
 }
 

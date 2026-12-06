@@ -230,7 +230,55 @@ void App::UpdateMarquee() {
 // Maus
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Rollen in Seitenleiste und Infopanel (gemeinsam fuer beide)
+
+bool App::PanelWheel(PanelScroll& s, float x, float y, int delta) {
+    if (s.area.right <= s.area.left || x < s.area.left || x >= s.area.right || y < s.area.top || y >= s.area.bottom)
+        return false;
+    if (s.Max() <= 0) return true;   // passt hinein: Rad hier nicht an die Ansicht dahinter weitergeben
+    s.pos = std::clamp(s.pos - delta / 120.0f * 60.0f, 0.0f, s.Max());
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
+}
+
+bool App::PanelScrollDown(float x, float y) {
+    const Hit* h = HitAt(x, y);
+    if (!h || (h->type != HitType::SidebarScroll && h->type != HitType::InfoScroll)) return false;
+    PanelScroll& s = h->type == HitType::SidebarScroll ? sideScroll_ : infoScroll_;
+    float view = s.View(), total = s.content;
+    if (total <= view) return true;
+    float thumb = std::max(24.0f, view * view / total);
+    float t0 = s.area.top + (view - thumb) * s.pos / (total - view);
+    if (y < t0 || y > t0 + thumb)   // neben den Griff: Griff dorthin setzen und weiterziehen
+        s.pos = std::clamp((y - s.area.top - thumb / 2) / (view - thumb) * (total - view), 0.0f, s.Max());
+    s.drag = true;
+    s.dragFrom = y;
+    s.dragVal = s.pos;
+    SetCapture(hwnd_);
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
+}
+
+bool App::PanelScrollMove(float y) {
+    PanelScroll* s = sideScroll_.drag ? &sideScroll_ : infoScroll_.drag ? &infoScroll_ : nullptr;
+    if (!s) return false;
+    float view = s->View(), thumb = std::max(24.0f, view * view / std::max(s->content, 1.0f));
+    s->pos = std::clamp(s->dragVal + (y - s->dragFrom) / std::max(1.0f, view - thumb) * s->Max(), 0.0f, s->Max());
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
+}
+
+bool App::PanelScrollUp() {
+    if (!sideScroll_.drag && !infoScroll_.drag) return false;
+    sideScroll_.drag = infoScroll_.drag = false;
+    if (GetCapture() == hwnd_) ReleaseCapture();
+    InvalidateRect(hwnd_, nullptr, FALSE);
+    return true;
+}
+
 void App::OnMouseMove(float x, float y, WPARAM keys) {
+    if (PanelScrollMove(y)) return;
     if (searchDrag_) {   // im Suchfeld ziehen: markieren
         sed_.SetCaret(SearchPosAt(x), true);
         InvalidateRect(hwnd_, nullptr, FALSE);
@@ -400,6 +448,7 @@ void App::OnLButtonDown(float x, float y, WPARAM keys) {
     if (atlas_.open) { AtlasMouseDown(x, y); return; }
     if (compare_.open) { CompareMouseDown(x, y); return; }
     if (dup_.open) { DupMouseDown(x, y, false); return; }
+    if (PanelScrollDown(x, y)) return;   // Rollbalken von Seitenleiste oder Infopanel
     if (viewer_.open) {
         if (const Hit* h = HitAt(x, y)) {
             switch (h->type) {
@@ -769,6 +818,7 @@ void App::OnLButtonDown(float x, float y, WPARAM keys) {
 
 void App::OnLButtonUp(float x, float y) {
     settingsScrollDrag_ = false;
+    if (PanelScrollUp()) return;
     if (searchDrag_) {
         searchDrag_ = false;
         if (GetCapture() == hwnd_) ReleaseCapture();
@@ -1027,6 +1077,9 @@ void App::OnWheel(float x, float y, int delta, WPARAM keys) {
         CompareZoom(x, y, std::pow(1.15f, delta / 120.0f));
         return;
     }
+    // Seitenleiste und Infopanel rollen, wenn der Mauszeiger darueber steht (auch im Betrachter)
+    if (!settingsOpen_ && (PanelWheel(infoScroll_, x, y, delta) || (!viewer_.open && PanelWheel(sideScroll_, x, y, delta))))
+        return;
     if (viewer_.open && viewer_.slide) return;   // Diashow: kein Zoom
     if (settingsOpen_) {
         {

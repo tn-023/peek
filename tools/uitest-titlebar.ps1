@@ -17,6 +17,7 @@ public static class W {
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
@@ -542,6 +543,10 @@ if (-not $Native) {
     $p = Start-Peek @("`"$Root`"", '--size=1100x800')
     Start-Sleep -Seconds 3
     Shot $p.MainWindowHandle 'dateitypen-verschoben' 0
+    # Rueckfrage (Windows-Dialog) nach vorn holen, dann Eingabe = "Ja"
+    $dlg = [W]::FindWindow('#32770', $null)
+    Log "  Rueckfrage gefunden: $($dlg -ne [IntPtr]::Zero)"
+    if ($dlg -ne [IntPtr]::Zero) { [W]::SetForegroundWindow($dlg) | Out-Null; Start-Sleep -Milliseconds 400 }
     [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Seconds 1
     Stop-Process $p -Force
     Start-Sleep -Milliseconds 500

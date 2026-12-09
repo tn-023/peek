@@ -155,6 +155,8 @@ Alle Bilder und Videos eines Ordners auf einem waagerechten Zeitstrahl, neueste 
 
 Lizenzhinweise der eingebundenen Bibliotheken: `THIRD-PARTY.txt` im Release.
 
+Code-Signing: siehe **[Code signing policy](CODE_SIGNING.md)** (Bewerbung beim Open-Source-Programm der SignPath Foundation läuft).
+
 Daten liegen in `%LOCALAPPDATA%\peek`. Mit einer leeren Datei `peek.portable` neben der EXE: in `peek-data\` daneben.
 
 ## Funktionen

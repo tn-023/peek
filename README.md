@@ -157,6 +157,8 @@ All images and videos of a folder on a horizontal time axis, newest first (or ol
 
 License notices for the bundled libraries: `THIRD-PARTY.txt` in the release.
 
+Code signing: see the **[Code signing policy](CODE_SIGNING.md)** (application to the SignPath Foundation open source program pending).
+
 Data is stored in `%LOCALAPPDATA%\peek`. With an empty file `peek.portable` next to the EXE, it is stored in `peek-data\` next to it instead.
 
 ## Features

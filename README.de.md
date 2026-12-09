@@ -216,9 +216,11 @@ Details im [technischen Konzept](docs/CONCEPT.md) (englisch).
 | `src/app*.cpp` · `src/crop.cpp` · `src/datepicker.cpp` | Fenster, Ansicht, Eingabe, Bildbetrachter, Zuschneiden, Datums-Picker |
 | `assets/` · `docs/` | Symbol und Logos · Release-Notes und Bildschirmfotos |
 
-## Privates Projekt
+## Über das Projekt
 
-peek ist ein privates Projekt, entstanden für den eigenen Gebrauch. Der Quelltext ist öffentlich, damit andere ihn ansehen und unter den unten genannten Lizenzen weiterverwenden können. Es gibt keine Unterstützung, keine Fehlerannahme und keine Aufnahme von Beiträgen (Issues und Pull Requests). Wer etwas ändern möchte, kann das Projekt gern forken.
+peek ist ein kostenloser Open-Source-Bildbetrachter für Windows, den jeder herunterladen und nutzen kann. Entwickelt und gepflegt wird er von einer Person. Jedes Release baut GitHub Actions automatisch aus dem Quellcode dieses Repositorys, das Heruntergeladene entspricht also dem veröffentlichten Code.
+
+Der Quelltext ist öffentlich, damit jeder ihn lesen, selbst bauen und unter den unten genannten Lizenzen weiterverwenden kann. Es gibt keinen Issue-Tracker, und Beiträge von außen (Pull Requests) werden nicht angenommen. Wer etwas ändern möchte, kann das Projekt gern forken.
 
 ## Lizenz
 

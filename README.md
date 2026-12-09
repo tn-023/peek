@@ -218,9 +218,11 @@ Details in the [technical concept](docs/CONCEPT.md). Source code comments are in
 | `src/app*.cpp` · `src/crop.cpp` · `src/datepicker.cpp` | window, view, input, image viewer, crop, date picker |
 | `assets/` · `docs/` | icon and logos · release notes and screenshots |
 
-## Private project
+## About the project
 
-peek is a private project, made for personal use. The source code is public so that others can read it and reuse it under the licenses below. There is no support, no bug tracking and no acceptance of contributions (issues and pull requests). If you want to change something, feel free to fork the project.
+peek is a free, open source image viewer for Windows that anyone can download and use. It is developed and maintained by one person. Every release is built automatically from the source code in this repository by GitHub Actions, so what you download matches the published code.
+
+The source code is public so that anyone can read it, build it and reuse it under the licenses below. There is no issue tracker, and outside contributions (pull requests) are not accepted. If you want to change something, feel free to fork the project.
 
 ## License
 

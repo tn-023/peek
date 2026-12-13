@@ -612,13 +612,14 @@ if (-not $Native) {
     $p = Start-Peek @("`"$Root`"", '--size=1100x800')
     Start-Sleep -Seconds 3
     Shot $p.MainWindowHandle 'dateitypen-verschoben' 0
-    # Rueckfrage (Windows-Dialog) suchen und direkt "Ja" anklicken (IDYES = 6, BM_CLICK)
+    # Rueckfrage (Windows-Dialog) suchen und direkt mit "Ja" beantworten (IDYES = 6)
     $dlg = [IntPtr]::Zero
     for ($i = 0; $i -lt 25 -and $dlg -eq [IntPtr]::Zero; $i++) { $dlg = [W]::FindDialog('#32770', [IntPtr]::Zero); if ($dlg -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 200 } }
     Log "  Rueckfrage gefunden: $($dlg -ne [IntPtr]::Zero)"
     if ($dlg -ne [IntPtr]::Zero) {
+        # WM_COMMAND mit IDYES (BN_CLICKED) wirkt auch, wenn der Dialog nicht aktiv ist (BM_CLICK nicht)
         $yes = [W]::GetDlgItem($dlg, 6)
-        [W]::SendMessage($yes, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+        [W]::SendMessage($dlg, 0x0111, [IntPtr]6, $yes) | Out-Null
     }
     Start-Sleep -Seconds 1
     Stop-Process $p -Force

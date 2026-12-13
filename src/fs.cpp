@@ -65,7 +65,7 @@ bool IsLocalDrivePath(const std::wstring& path) {
     if (path[1] != L':') return false;
     wchar_t root[4] = {path[0], L':', L'\\', 0};
     UINT t = GetDriveTypeW(root);
-    return t == DRIVE_FIXED || t == DRIVE_REMOVABLE || t == DRIVE_REMOTE;
+    return t == DRIVE_FIXED || t == DRIVE_REMOVABLE || t == DRIVE_REMOTE || t == DRIVE_CDROM;
 }
 
 bool IsNetworkPath(const std::wstring& path) {
@@ -94,6 +94,15 @@ std::wstring NetworkDriveLabel(const std::wstring& root) {
     return rest.substr(b + 1) + L" (\\\\" + rest.substr(0, b) + L")";
 }
 
+// Laufwerk mit eingelegtem Datentraeger (CD/DVD): ohne Fehlermeldung von Windows ("Kein Datentraeger") pruefen
+static bool HasMedia(const wchar_t* root) {
+    DWORD oldMode = 0;
+    SetThreadErrorMode(SEM_FAILCRITICALERRORS | SEM_NOOPENFILEERRORBOX, &oldMode);
+    bool ok = GetVolumeInformationW(root, nullptr, 0, nullptr, nullptr, nullptr, nullptr, 0) != 0;
+    SetThreadErrorMode(oldMode, nullptr);
+    return ok;
+}
+
 std::vector<std::wstring> LocalDrives() {
     std::vector<std::wstring> out;
     DWORD mask = GetLogicalDrives();
@@ -102,6 +111,7 @@ std::vector<std::wstring> LocalDrives() {
         wchar_t root[4] = {static_cast<wchar_t>(L'A' + i), L':', L'\\', 0};
         UINT t = GetDriveTypeW(root);
         if (t == DRIVE_FIXED || t == DRIVE_REMOVABLE || t == DRIVE_REMOTE) out.emplace_back(root);
+        else if (t == DRIVE_CDROM && HasMedia(root)) out.emplace_back(root);   // CD/DVD nur mit eingelegter Scheibe
     }
     return out;
 }

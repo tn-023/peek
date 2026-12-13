@@ -470,6 +470,58 @@ if (-not $Native) {
     Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $sub, $many
 }
 
+# CD/DVD: ISO-Datei als DVD-Laufwerk einhaengen; erscheint in der Seitenleiste und laesst sich oeffnen (nur einmal)
+if (-not $Native) {
+    $isoDir = Join-Path $env:TEMP 'peek-cd'
+    New-Item -ItemType Directory -Force -Path $isoDir | Out-Null
+    Copy-Item (Join-Path $Root 'foto.jpg') $isoDir
+    Copy-Item (Join-Path $Root 'grafik.png') $isoDir
+    $iso = Join-Path $env:TEMP 'peek-test.iso'
+    $L = $null
+    try {
+        if (-not ('IsoWriter' -as [type])) {
+            Add-Type -TypeDefinition @"
+using System; using System.IO; using System.Runtime.InteropServices.ComTypes;
+public static class IsoWriter {
+    public static void Write(object stream, string path, int blockSize, int blocks) {
+        IStream s = (IStream)stream; byte[] buf = new byte[blockSize];
+        using (FileStream f = File.Create(path)) { for (int b = 0; b < blocks; b++) { s.Read(buf, blockSize, IntPtr.Zero); f.Write(buf, 0, blockSize); } }
+    }
+}
+"@
+        }
+        $fsi = New-Object -ComObject IMAPI2FS.MsftFileSystemImage
+        $fsi.FileSystemsToCreate = 3
+        $fsi.VolumeName = 'PEEK_TEST'
+        $fsi.Root.AddTree($isoDir, $false)
+        $res = $fsi.CreateResultImage()
+        [IsoWriter]::Write($res.ImageStream, $iso, $res.BlockSize, $res.TotalBlocks)
+        # peek laeuft schon, dann wird die Scheibe "eingelegt": die Seitenleiste muss sich von selbst aktualisieren
+        $p = Start-Peek @("`"$Root`"", '--size=1000x700')
+        Start-Sleep -Seconds 2
+        $img = Mount-DiskImage -ImagePath $iso -PassThru
+        Start-Sleep -Seconds 3
+        $L = ($img | Get-Volume).DriveLetter
+        Log "  ISO eingehaengt als $($L):"
+        Shot $p.MainWindowHandle 'cd-eingelegt' 0
+        Stop-Process $p -Force
+        $type = (Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='$($L):'").DriveType
+        Check 'ISO ist ein CD/DVD-Laufwerk (Typ 5)' ($type -eq 5)
+        # Inhalt der Scheibe in peek oeffnen
+        $p = Start-Peek @("$($L):\", '--size=1000x700')
+        Start-Sleep -Seconds 3
+        Shot $p.MainWindowHandle 'cd-inhalt' 0
+        Stop-Process $p -Force
+    } catch {
+        Log "  CD/DVD-Pruefung nicht moeglich: $($_.Exception.Message)"
+    } finally {
+        Dismount-DiskImage -ImagePath $iso -ErrorAction SilentlyContinue | Out-Null
+        Start-Sleep -Milliseconds 500
+        Remove-Item -Force -ErrorAction SilentlyContinue $iso
+        Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $isoDir
+    }
+}
+
 # Kleines Fenster: Seitenleiste und Infopanel rollen (Mausrad, Rollbalken) (nur einmal)
 if (-not $Native) {
     function Sig2([int]$x, [int]$y, [int]$w, [int]$hh) {

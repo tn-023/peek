@@ -2416,10 +2416,12 @@ std::wstring App::DriveName(const std::wstring& d, wchar_t* glyph) {
     } else {
         wchar_t label[MAX_PATH + 1] = {};
         GetVolumeInformationW(d.c_str(), label, MAX_PATH, nullptr, nullptr, nullptr, nullptr, 0);
-        name = label[0] ? std::wstring(label) : std::wstring(T(L"Lokaler Datenträger"));
+        name = label[0] ? std::wstring(label)
+                        : std::wstring(type == DRIVE_CDROM ? T(L"CD/DVD") : T(L"Lokaler Datenträger"));
     }
     name += L" (" + d.substr(0, 2) + L")";
-    if (glyph) *glyph = type == DRIVE_REMOVABLE ? 0xE88E : type == DRIVE_REMOTE ? 0xE8CE : 0xEDA2;
+    if (glyph)
+        *glyph = type == DRIVE_REMOVABLE ? 0xE88E : type == DRIVE_REMOTE ? 0xE8CE : type == DRIVE_CDROM ? 0xE958 : 0xEDA2;
     return name;
 }
 
@@ -2625,6 +2627,10 @@ void App::ToggleFullscreenImpl(bool workArea) {
 DWORD App::CrumbDropEffect(const std::vector<std::wstring>& paths, const std::wstring& target, DWORD keys,
                             DWORD allowed) const {
     if (!IsLocalDrivePath(target)) return DROPEFFECT_NONE;
+    if (target.size() >= 2 && target[1] == L':') {   // CD/DVD: nur lesen
+        wchar_t root[4] = {target[0], L':', L'\\', 0};
+        if (GetDriveTypeW(root) == DRIVE_CDROM) return DROPEFFECT_NONE;
+    }
     std::wstring tl = ToLower(target);
     while (tl.size() > 3 && tl.back() == L'\\') tl.pop_back();
     for (auto& p : paths) {

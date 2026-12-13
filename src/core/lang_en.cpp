@@ -270,6 +270,7 @@ extern const LangPair kEnglish[] = {
     {L"Letzte 7 Tage", L"Last 7 days"},
     {L"Letztes Jahr", L"Last year"},
     {L"Lokaler Datenträger", L"Local disk"},
+    {L"CD/DVD", L"CD/DVD"},
     {L"Löschen", L"Delete"},
     {L"Mausrad / Plus / Minus", L"Mouse wheel / Plus / Minus"},
     {L"Mausrad / Ziehen", L"Mouse wheel / Drag"},

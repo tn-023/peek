@@ -17,7 +17,9 @@ public static class W {
     [StructLayout(LayoutKind.Sequential)] public struct RECT { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X, Y; }
     [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindow(string cls, string title);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "FindWindowW")] public static extern IntPtr FindDialog(string cls, IntPtr title);
+    [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr dlg, int id);
+    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint msg, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr h, ref POINT p);
@@ -610,11 +612,15 @@ if (-not $Native) {
     $p = Start-Peek @("`"$Root`"", '--size=1100x800')
     Start-Sleep -Seconds 3
     Shot $p.MainWindowHandle 'dateitypen-verschoben' 0
-    # Rueckfrage (Windows-Dialog) nach vorn holen, dann Eingabe = "Ja"
-    $dlg = [W]::FindWindow('#32770', $null)
+    # Rueckfrage (Windows-Dialog) suchen und direkt "Ja" anklicken (IDYES = 6, BM_CLICK)
+    $dlg = [IntPtr]::Zero
+    for ($i = 0; $i -lt 25 -and $dlg -eq [IntPtr]::Zero; $i++) { $dlg = [W]::FindDialog('#32770', [IntPtr]::Zero); if ($dlg -eq [IntPtr]::Zero) { Start-Sleep -Milliseconds 200 } }
     Log "  Rueckfrage gefunden: $($dlg -ne [IntPtr]::Zero)"
-    if ($dlg -ne [IntPtr]::Zero) { [W]::SetForegroundWindow($dlg) | Out-Null; Start-Sleep -Milliseconds 400 }
-    [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Seconds 1
+    if ($dlg -ne [IntPtr]::Zero) {
+        $yes = [W]::GetDlgItem($dlg, 6)
+        [W]::SendMessage($yes, 0x00F5, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null
+    }
+    Start-Sleep -Seconds 1
     Stop-Process $p -Force
     Start-Sleep -Milliseconds 500
     $ep = RegVal 'HKCU:\Software\peek' 'ExePath'

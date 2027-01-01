@@ -71,7 +71,7 @@ jobs:
           (Get-FileHash dist/peek.exe -Algorithm SHA256).Hash | Out-File -Encoding ascii dist/peek.exe.sha256
 
       - name: Release anlegen
-        uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
         with:
           tag_name: ${{ inputs.version }}
           name: peek ${{ inputs.version }}
